@@ -1,10 +1,12 @@
-import { app, BrowserWindow, shell, Menu, ipcMain, dialog } from 'electron';
+import { app, BrowserWindow, shell, Menu, ipcMain, dialog, Tray, nativeImage } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 
 const AUTH_PROTOCOL = 'vicpro';
 let mainWindow: BrowserWindow | null = null;
 let testAccountWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let isQuitting = false;
 const pendingAuthCallbacks: string[] = [];
 let authRendererReady = false;
 
@@ -67,6 +69,58 @@ function configureExternalLinks(win: BrowserWindow) {
   });
 }
 
+
+function showMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  } else if (app.isReady()) {
+    createWindow();
+  }
+}
+
+function ensureWindowsShortcuts() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const executable = app.getPath('exe');
+  const shortcutOptions = {
+    target: executable,
+    cwd: path.dirname(executable),
+    description: 'Open VicPro Phone',
+    icon: executable,
+    iconIndex: 0,
+    appUserModelId: 'com.vicpro.phone'
+  };
+  const desktopShortcut = path.join(app.getPath('desktop'), 'VicPro Phone.lnk');
+  const startMenuDirectory = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'VicPro Phone');
+  const startMenuShortcut = path.join(startMenuDirectory, 'VicPro Phone.lnk');
+  try {
+    fs.mkdirSync(path.dirname(desktopShortcut), { recursive: true });
+    fs.mkdirSync(startMenuDirectory, { recursive: true });
+    for (const shortcutPath of [desktopShortcut, startMenuShortcut]) {
+      const operation = fs.existsSync(shortcutPath) ? 'update' : 'create';
+      const written = shell.writeShortcutLink(shortcutPath, operation, shortcutOptions);
+      if (!written) throw new Error('Windows refused to create ' + shortcutPath);
+    }
+    writeStartupLog('Desktop and Start Menu shortcuts verified or repaired');
+  } catch (error) {
+    writeStartupLog('Could not repair Windows shortcuts', error);
+  }
+}
+
+function createTray() {
+  if (process.platform !== 'win32' || tray) return;
+  const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA5ElEQVR4nGPkEdP+zzCAgGkgLR91AAMDAwMLMYpcozaSbcHuZf545RnxJUJKLCbWITijgJqW4zMPqwOobTk+c4lKA+hgXb8yTrmgwrskmYURAoR8j89yYuTRzSc6BNANxuZTmBoYTUxokFUO4DKY1OAn2gHIvidkCbI8oegg2gG0BEQ5gJygJVbf0AiBUQeMOmBQOYDSuoBsBxBTwpFSYsIASdVxUOFdjAoHlzpiAUYIEGrDkVIXYAPo5pPVICG3aMYGsKYBQqFALsBmLs5ESG1H4DIPb7McBgasX0APMPRKQmoDAOCtTbd5tv/LAAAAAElFTkSuQmCC');
+  tray = new Tray(icon.resize({ width: 16, height: 16 }));
+  tray.setToolTip('VicPro Phone — running in the background');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open VicPro Phone', click: showMainWindow },
+    { type: 'separator' },
+    { label: 'Quit VicPro Phone', click: () => { isQuitting = true; app.quit(); } }
+  ]));
+  tray.on('double-click', showMainWindow);
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1380,
@@ -79,10 +133,18 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      backgroundThrottling: false
     }
   });
   mainWindow = win;
+  win.on('close', (event) => {
+    if (process.platform === 'win32' && !isQuitting) {
+      event.preventDefault();
+      win.hide();
+      writeStartupLog('Main window hidden to tray; call and message connection remains active');
+    }
+  });
   win.webContents.on('did-finish-load', () => flushAuthCallbacks(win));
   win.webContents.on('render-process-gone', (_event, details) => {
     writeStartupLog('Renderer process exited', details);
@@ -145,18 +207,22 @@ if (!hasSingleInstanceLock) {
   app.on('second-instance', (_event, commandLine) => {
     const authUrl = commandLine.find((arg) => isVicProAuthUrl(arg));
     if (authUrl) deliverAuthCallback(authUrl);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-    } else if (app.isReady()) {
-      createWindow();
-    }
+    showMainWindow();
   });
 
   app.on('open-url', (event, url) => {
     event.preventDefault();
     deliverAuthCallback(url);
+  });
+
+  ipcMain.handle('vicpro:open-external-auth', async (_event, rawUrl: unknown) => {
+    if (typeof rawUrl !== 'string') throw new Error('A valid sign-in address is required.');
+    const authUrl = new URL(rawUrl);
+    if (authUrl.protocol !== 'https:' || authUrl.hostname !== 'xymfeqnmostkwfhdqufm.supabase.co' || !authUrl.pathname.startsWith('/auth/v1/authorize')) {
+      throw new Error('Only the VicPro Phone Supabase sign-in page may be opened.');
+    }
+    await shell.openExternal(authUrl.toString());
+    return true;
   });
 
   ipcMain.handle('vicpro:open-test-account', async (_event, targetId: unknown) => {
@@ -201,16 +267,17 @@ if (!hasSingleInstanceLock) {
       app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
     }
     createAppMenu();
+    createTray();
+    ensureWindowsShortcuts();
     createWindow();
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
+    app.on('activate', showMainWindow);
   }).catch((error) => {
     showStartupError('VicPro Phone could not start', error);
     app.quit();
   });
 
   app.on('before-quit', () => {
+    isQuitting = true;
     writeStartupLog('VicPro Phone is shutting down');
   });
 
