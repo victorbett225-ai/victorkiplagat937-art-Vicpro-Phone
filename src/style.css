@@ -125,3 +125,5 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .view-once-play{display:inline-flex;align-items:center;justify-content:center;align-self:start;padding:9px 12px;background:#26395f;border:1px solid #6b82ba;border-radius:8px;color:#f0f4ff;font-size:11px;font-weight:600}
 .view-once-play:focus-visible{outline:3px solid #cad4ff;outline-offset:3px}
 .view-once-expired{display:inline-block;padding:8px 10px;border-radius:7px;background:#101b30;color:#b9c6e1;font-size:11px}
+
+.auth-notice{margin-top:13px;padding:11px 12px;border:1px solid #456c70;border-radius:8px;background:#122d35;color:#c8f0e4;font-size:12px;line-height:1.55}
