@@ -8,7 +8,7 @@ The Windows app is configured at build time with the project's **public** Supaba
 
 ## Installing and reopening the Windows app
 
-The updated Windows installer is an **assisted, current-user installation wizard** (preview version 0.1.3). It uses the current stable electron-builder 26.18.1 NSIS packaging engine. It does not offer an all-users/admin installation choice and installs under the signed-in Windows account. The wizard shows the installation steps and a Finish page. The installer itself opens VicPro Phone after its application files and shortcuts have been installed, rather than relying on the Finish-page checkbox. The installer itself creates the Desktop shortcut and Start Menu shortcut before it tries to launch the app; shortcut creation no longer depends on the app starting successfully. The Windows build test now checks automatic opening after a clean install, verifies both shortcuts, installs again while the app is running, checks that the old app process closes and the updated app opens automatically, and finally checks manual reopening from the Desktop shortcut.
+The updated Windows installer is an **assisted, current-user installation wizard** (preview version 0.1.4). It uses the current stable electron-builder 26.18.1 NSIS packaging engine. It does not offer an all-users/admin installation choice and installs under the signed-in Windows account. The wizard shows the installation steps and a Finish page. The installer itself opens VicPro Phone after its application files and shortcuts have been installed, rather than relying on the Finish-page checkbox. The installer itself creates the Desktop shortcut and Start Menu shortcut before it tries to launch the app; shortcut creation no longer depends on the app starting successfully. The Windows build test now checks automatic opening after a clean install, verifies both shortcuts, installs again while the app is running, checks that the old app process closes and the updated app opens automatically, and finally checks manual reopening from the Desktop shortcut.
 
 Install once. After setup finishes, open **VicPro Phone** from the Desktop icon or press the Windows key and type **VicPro Phone**. Do not run the setup file again just to reopen the app. A newer installer keeps the same application ID and updates the existing per-user installation. The installer preserves the local app-data folder when uninstalling.
 
@@ -22,19 +22,29 @@ The browser build is deployed through the GitHub Pages workflow. First set the r
 
 ## First sign-in and one-computer testing
 
-The supported permanent sign-in in this free preview is **email verification**. The app requests a Supabase email OTP and accepts a six-to-eight digit code. For the most reliable code experience, configure both email templates as described below. The email link fallback uses the registered `vicpro://auth/callback` desktop protocol.
+The app supports **email address and password** account creation and sign-in. New accounts may still require email confirmation, depending on the Supabase Auth setting. The optional **Email code** tab accepts a six-to-eight digit one-time code. Password reset is available from the sign-in screen.
 
-The app also supports a temporary guest account for testing. The second test-account window uses its own persistent Electron session and signs in anonymously, then opens a direct conversation with the main account. Anonymous Sign-Ins must be enabled once in Supabase; the app cannot override that project-level Auth setting.
+Google, Microsoft and Apple sign-in buttons are included. Each provider must first be configured in Supabase Auth; the buttons do not bypass provider credentials. In the Supabase Dashboard, open **Authentication → Sign In / Providers** and configure only providers you intend to offer:
 
-The Windows desktop build registers the `vicpro://auth/callback` protocol for email verification links. The browser build returns to the GitHub Pages website. Add both exact values to **Authentication → URL Configuration → Redirect URLs** in Supabase:
+- **Google:** create a Google OAuth web client. Add the Supabase callback URL below as an authorized redirect URI, then paste the Google Client ID and Client Secret into Supabase's Google provider settings.
+- **Microsoft:** register an app in Microsoft Entra ID. Add the same Supabase callback URL as a Web redirect URI, then copy the Application (client) ID and client-secret *Value* into Supabase's Azure provider settings. VicPro requests the `email` scope. Use account types that match your intended users and follow Microsoft's verified-email guidance.
+- **Apple:** create an Apple Sign in with Apple service ID and configure its domain, return URL and key in Apple's developer console, then enter the resulting credentials in Supabase. Apple developer enrollment may have a fee; do not purchase it unless you choose to support Apple sign-in.
+
+The OAuth provider callback URI to register at Google, Microsoft and Apple is:
+
+`https://xymfeqnmostkwfhdqufm.supabase.co/auth/v1/callback`
+
+Provider Client Secrets belong only in **Supabase Authentication provider settings**. Never put them in GitHub, `.env.production`, a browser bundle, the Windows installer or ChatGPT. The user's final return address is separate from the provider callback and is registered below.
+
+The Windows desktop app uses the `vicpro://auth/callback` deep link. Its callback exchanges Supabase's PKCE authorization code for a session. The browser app returns to the GitHub Pages website. Add both exact addresses to **Authentication → URL Configuration → Redirect URLs** in Supabase:
 
 `vicpro://auth/callback`
 
 `https://victorbett225-ai.github.io/victorkiplagat937-art-Vicpro-Phone/`
 
-Without the relevant allow-list entry, Supabase may use the project Site URL fallback (often a local development URL such as localhost), which cannot return a session to the installed Windows app. A confirmation link is single-use; do not click the same email link more than once. For the most reliable experience with email security scanners, the Confirm signup and Magic link email templates can use `{{ .Token }}` to send a one-time code instead of `{{ .ConfirmationURL }}`; VicPro Phone accepts that code in its verification field.
+Set the Supabase **Site URL** to the deployed website address, not localhost. If the desktop deep link or browser URL is not on the Redirect URLs allow-list, Supabase can fall back to a localhost address, which cannot reopen the installed desktop app. After changing the allow-list, request a fresh confirmation email; old confirmation links may still point to the wrong address.
 
-For code-only sign-in, open **Authentication → Email Templates** and edit both **Confirm signup** and **Magic Link**. Use `{{ .Token }}` instead of `{{ .ConfirmationURL }}`. Example body:
+For users who prefer codes rather than links, open **Authentication → Email Templates** and edit **Confirm signup** and **Magic Link** to use `{{ .Token }}` instead of `{{ .ConfirmationURL }}`. Example body:
 
 ```html
 <h2>VicPro Phone verification code</h2>
@@ -42,7 +52,7 @@ For code-only sign-in, open **Authentication → Email Templates** and edit both
 <p>Return to VicPro Phone and enter this code.</p>
 ```
 
-Supabase uses the Confirm signup template for new or unconfirmed email addresses and the Magic Link template for confirmed accounts. The app accepts six-to-eight digit email codes. Keep `vicpro://auth/callback` in Redirect URLs as the fallback for confirmation links. Supabase's default email sender has testing restrictions; public email delivery to arbitrary users requires a custom SMTP provider. Do not configure a paid sender without approval.
+Supabase's default email sender has testing restrictions; public email delivery to arbitrary users requires a custom SMTP provider. Do not configure a paid sender without approval.
 
 Before the second window can create its temporary account, enable **Anonymous Sign-Ins** once in the Supabase Dashboard:
 
@@ -52,13 +62,13 @@ Before the second window can create its temporary account, enable **Anonymous Si
 
 Anonymous users are authenticated database users with RLS protections; they are not public database access. The app's policies restrict each account to its own profile and conversations it belongs to. Anonymous accounts are temporary test identities and may not be recoverable if their local session is cleared. The second test window and the temporary guest button will show a direct dashboard link if Anonymous Sign-Ins is still disabled.
 
-Phone-number OTP is deliberately disabled in this zero-cost build because Supabase Phone Auth needs an SMS provider. Do not enter a phone number expecting a code until an SMS provider is explicitly selected and its costs approved. Use email verification for now.
+Phone-number OTP is deliberately disabled because Supabase Phone Auth needs an SMS provider. Do not enter a phone number expecting a code until an SMS provider is explicitly selected and its costs approved. Use email/password, email code or a configured social provider for now.
 
-Email OTP works for accounts allowed by the configured Supabase email sender. Supabase's default testing sender is not suitable for public registration; broad public email delivery requires a custom SMTP sender. Phone OTP requires an SMS provider and may incur carrier charges, so it is not enabled in this zero-budget release.
+Email confirmation and email codes work only to the extent that the configured Supabase email sender permits delivery. Broad public registration may require custom SMTP. Phone OTP requires an SMS provider and may incur carrier charges, so it is not enabled in this zero-budget release.
 
 ## Public VicPro IDs
 
-New profiles receive human-readable public IDs such as `Victor005`. The technical Supabase user ID remains private and is not used as a contact ID. Exact lookup supports VicPro ID, email address, or a fully formatted international phone number.
+New profiles receive human-readable public IDs such as `Victor005`. The technical Supabase user ID remains private and is not used as a contact ID. Exact lookup supports VicPro ID, email address, or a fully formatted international phone number. Users can save discovered VicPro accounts to their private saved-contacts list. An email address must belong to an existing VicPro account before that person can be messaged or called.
 
 ## Messaging and attachments
 
@@ -72,13 +82,13 @@ The client checks a short-lived online-presence heartbeat before attempting a ca
 
 Call media currently uses a public STUN server. TURN relay is not provisioned, so calls may fail on some restrictive networks. The one-computer second-window test is intended to verify registration, messaging, ringtone, answer/decline flows and basic voice/video devices. The local ringtone simulation is only an alert-control test; it does not connect a second caller.
 
-Ordinary mobile/landline calling, PSTN routing, emergency calling and SMS require a contracted telecom provider and budget; they are not part of this free preview.
+Screen sharing is available during a one-to-one video call, using the device/browser screen picker. The S shortcut toggles sharing. Ordinary mobile/landline calling, PSTN routing, emergency calling and SMS require a contracted telecom provider and budget; they are not part of this free preview.
 
 ## Accessibility
 
 The client uses semantic controls, keyboard navigation, a labelled live region, accessible incoming/active-call dialogs, high-contrast/reduced-motion styling and keyboard shortcut help. Speech feedback prefers an installed English female-sounding Windows voice when available and falls back to an installed system voice. Actual voice options depend on Windows speech voices installed on the device.
 
-Before claiming full accessibility support, test the packaged application with Windows Narrator, NVDA and JAWS where available. Complete keyboard-only registration, contact lookup, attachments, emoji selection, calling, answer/decline, mute/camera and end-call workflows. The current release is not certified as fully accessible. The installed Windows package is now smoke-tested for successful install, Desktop and Start Menu shortcut creation, and first-window launch, but real NVDA/Narrator/JAWS testing remains a separate required check.
+Before claiming full accessibility support, test the packaged application with Windows Narrator, NVDA and JAWS where available. Complete keyboard-only registration, password sign-in, social sign-in, contact saving/search, attachments, emoji selection, calling, answer/decline, screen sharing, mute/camera and end-call workflows. The current release is not certified as fully accessible. The Windows app repairs its Desktop and Start Menu shortcuts when it starts, and the main window can be hidden to the system tray so its live connection remains running. Settings offers separate synthesized call/sent/received message sounds, optional custom audio uploads (stored locally), and Windows/browser notifications. Closing the Windows window with X hides it to the tray; choose Quit VicPro Phone from the tray menu to exit completely. The main app must remain running for incoming calls and messages; no push delivery is promised after a full quit or when the computer is off. Real NVDA/Narrator/JAWS testing remains a separate required check.
 
 ## Security and production readiness
 
