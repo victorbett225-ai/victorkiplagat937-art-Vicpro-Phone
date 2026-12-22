@@ -58,7 +58,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "VicPro Phone",
       "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "allowElevation": false
     }
   }
 }
