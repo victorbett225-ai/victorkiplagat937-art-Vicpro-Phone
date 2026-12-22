@@ -6,7 +6,8 @@
   CreateDirectory "$SMPROGRAMS\VicPro Phone"
   CreateShortCut "$DESKTOP\VicPro Phone.lnk" "$INSTDIR\VicPro Phone.exe" "" "$INSTDIR\VicPro Phone.exe" 0 SW_SHOWNORMAL "" "Open VicPro Phone"
   CreateShortCut "$SMPROGRAMS\VicPro Phone\VicPro Phone.lnk" "$INSTDIR\VicPro Phone.exe" "" "$INSTDIR\VicPro Phone.exe" 0 SW_SHOWNORMAL "" "Open VicPro Phone"
-  ; The one-click installer launches the app through electron-builder runAfterFinish.
+  ; Open VicPro Phone immediately after installation completes.
+  ExecShell "" "$INSTDIR\VicPro Phone.exe"
 !macroend
 
 !macro customUnInstall
