@@ -1,58 +1,51 @@
-# VicPro Phone: online service and release setup
+# VicPro Phone — online service and Windows test setup
 
-The Windows client requires a hosted backend. The repository contains the application code and database migration, but **no VicPro Phone production database has been provisioned or connected yet**. The client build produced by GitHub before the backend is connected will show a service-configuration screen and cannot create working accounts.
+## Current backend
 
-## Hosted backend
+The Supabase project `VicPro-Phone-Backend` has been created on the Free plan. Its core database schema, private helper functions, public VicPro IDs, self-chat, online-presence checks, call-signalling tables and private message-attachment storage have been installed.
 
-Use a Supabase project owned by the VicPro Phone project owner. The Supabase connection in ChatGPT can be used to provision the database and authentication configuration after the owner connects it.
+The Windows app is configured at build time with the project's **public** Supabase URL and publishable key. These are intended to be present in the desktop client; they are not service-role credentials. Never add a service-role key, database password, SMTP password or telecom secret to this repository or installer.
 
-Run the latest `supabase/schema.sql` in the Supabase SQL editor. It creates:
-- Profiles with row-level security (users can read their own profile).
-- Exact-match contact lookup through a narrowly scoped RPC.
-- Conversations, membership and message tables with membership-based row-level security.
-- Per-user call signaling rows with conversation-membership access rules and expiry.
+## First sign-in and one-computer testing
 
-Do not grant anonymous table access. Do not put a Supabase service-role key, database password, SMTP password or telecom-provider secret in the Windows app.
+The app supports email OTP sign-in and a temporary guest account for testing. The second test-account window uses a separate persistent Electron session and signs in anonymously, then opens a direct conversation with the main account.
 
-## Authentication and account creation
+Before the second window can create its temporary account, enable **Anonymous Sign-Ins** once in the Supabase Dashboard:
 
-The client supports email one-time-code login and phone one-time-code login.
+1. Open the VicPro-Phone-Backend project.
+2. Open Authentication, then Sign In / Providers (the menu wording may vary).
+3. Enable Anonymous Sign-Ins and save.
 
-Before enabling public registrations:
-1. Enable the Email provider in Supabase Auth and configure a production SMTP sender. Do not rely on the provider's default test email sender for a public launch.
-2. Enable Phone only after adding an SMS provider supported by Supabase Auth. Confirm service availability, sender rules, SMS costs and coverage for the countries where VicPro Phone will launch (including Kenya).
-3. Configure rate limits, CAPTCHA/abuse protections, allowed origins/redirects and email/phone OTP expiry.
-4. Test duplicate-account handling, account recovery, changed phone numbers and account deletion.
+Anonymous users are authenticated database users with RLS protections; they are not public database access. The app's policies restrict each account to its own profile and conversations it belongs to. Anonymous accounts are temporary test identities and may not be recoverable if their local session is cleared.
 
-Gmail addresses can be used as email login identifiers. VicPro Phone does not read a person's Gmail inbox, and a Gmail address alone does not make someone reachable: the recipient must register for a VicPro Phone account.
+Email OTP works for accounts allowed by the configured Supabase email sender. Supabase's default testing sender is not suitable for public registration; broad public email delivery requires a custom SMTP sender. Phone OTP requires an SMS provider and may incur carrier charges, so it is not enabled in this zero-budget release.
 
-## Build configuration
+## Public VicPro IDs
 
-The production installer must be built with the project's public Supabase URL and public anon/publishable key injected from the release environment as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Those values are client-visible identifiers and must be protected by correct row-level security. A service-role key is never safe to embed.
+New profiles receive human-readable public IDs such as `Victor005`. The technical Supabase user ID remains private and is not used as a contact ID. Exact lookup supports VicPro ID, email address, or a fully formatted international phone number.
 
-For local development, create a root `.env` file with those two public values. The GitHub Windows workflow builds an x64 NSIS installer and stores it as a workflow artifact.
+## Messaging and attachments
 
-## Calling scope and reliability
+The first messaging release includes direct chat, a personal "Notes to myself" conversation, contact cards, emoji selection and a private attachment bucket. File upload is currently limited to 25 MB and an allowlist of common document, image, audio and video formats. Attachment links are signed and time-limited.
 
-The current design is for VicPro Phone account-to-account voice/video calling. Both participants need a VicPro Phone account and internet access. This is not a gateway to ring an ordinary mobile or landline number.
+## Calling and reachability
 
-A production call service needs TURN relay infrastructure for networks where direct peer-to-peer media cannot connect, plus country-by-country connectivity testing. The current source includes STUN fallback but no provisioned TURN credentials. Do not advertise reliable worldwide calling until TURN has been provisioned and tested.
+The first release is for VicPro-to-VicPro internet calls. Both participants must have a VicPro account and an active internet connection.
 
-Calling ordinary telephone numbers, inbound PSTN numbers, emergency calling and carrier SMS require a contracted/licensed telecom provider, regulatory review and operating budget. These are separate from app-to-app internet calls.
+The client checks a short-lived online-presence heartbeat before attempting a call and speaks an offline/unreachable message when the account is not currently reachable. It also validates phone-number format and announces incomplete or unmatched contact details. A "no VicPro account found" result is not a carrier "number out of service" check.
 
-## Security and privacy release gate
+Call media currently uses a public STUN server. TURN relay is not provisioned, so calls may fail on some restrictive networks. The one-computer second-window test is intended to verify registration, messaging, ringtone, answer/decline flows and basic voice/video devices. The local ringtone simulation is only an alert-control test; it does not connect a second caller.
 
-The current MVP is not certified for sensitive communications and does not yet provide end-to-end encryption for stored chat messages. Transport security and database row-level policies do not replace end-to-end encryption or an independent security assessment.
+Ordinary mobile/landline calling, PSTN routing, emergency calling and SMS require a contracted telecom provider and budget; they are not part of this free preview.
 
-Before inviting the public, complete:
-- End-to-end encryption design and independent cryptographic review, or clearly document the exact confidentiality model.
-- TURN service secrets delivered only through a trusted backend.
-- Call lifecycle, reconnect, busy/decline, device permission and poor-network tests.
-- OTP abuse limits, account lockout/recovery and phone number change verification.
-- User block/report, spam controls, data export/deletion and retention policies.
-- Privacy policy, terms, age/safety policies, incident response, backups and monitoring.
-- Penetration testing and vulnerability review.
+## Accessibility
 
-## Accessibility release gate
+The client uses semantic controls, keyboard navigation, a labelled live region, accessible incoming/active-call dialogs, high-contrast/reduced-motion styling and keyboard shortcut help. Speech feedback prefers an installed English female-sounding Windows voice when available and falls back to an installed system voice. Actual voice options depend on Windows speech voices installed on the device.
 
-Use `docs/ACCESSIBILITY.md` to test the packaged Windows app with Narrator and NVDA, keyboard-only navigation, Windows high contrast and zoom. Do not claim full accessibility certification until those tests are passed and recorded.
+Before claiming full accessibility support, test the packaged application with Windows Narrator, NVDA and JAWS where available. Complete keyboard-only registration, contact lookup, attachments, emoji selection, calling, answer/decline, mute/camera and end-call workflows. The current release is not certified as fully accessible.
+
+## Security and production readiness
+
+Row-level security and security-definer helper functions are configured with restricted grants. This does not replace end-to-end encryption or an independent security review. Chat contents are not yet end-to-end encrypted. The project is a test preview, not a public production messaging or telephony service.
+
+Before a public launch, complete end-to-end encryption design/review, TURN provisioning, account recovery, anti-abuse controls/CAPTCHA, block/report tools, data export/deletion, privacy and terms documentation, monitoring, backups, and real-network QA.
