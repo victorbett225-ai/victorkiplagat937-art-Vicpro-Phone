@@ -162,6 +162,29 @@ export default function App(){
  useEffect(()=>{if(!session||!supabase)return;const alertChannel=supabase.channel('message-alerts:'+session.user.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},payload=>{const received=payload.new as Msg;if(received.sender_id===session.user.id)return;const conversationIsOpen=!document.hidden&&document.visibilityState==='visible'&&active?.id===received.conversation_id;if(conversationIsOpen)return;setAnnouncement('New VicPro message received.');void playMessageSound('received');showSystemNotification('New VicPro message','You have received a new message. Open VicPro Phone to read it.');}).subscribe();return()=>{void supabase.removeChannel(alertChannel);};},[session?.user?.id,active?.id,notificationsEnabled,receivedSound]);
  useEffect(()=>{
   if(!session||!supabase)return;
+  const receiptsChannel=supabase.channel('message-receipt-delivery:'+session.user.id)
+   .on('postgres_changes',{event:'INSERT',schema:'public',table:'message_receipts',filter:'recipient_id=eq.'+session.user.id},({new:row})=>{
+    const receipt=row as MessageReceipt;
+    if(receipt.delivered_at)return;
+    const visible=active?.id===receipt.conversation_id&&document.visibilityState==='visible';
+    const now=new Date().toISOString();
+    const patch:any={delivered_at:now};
+    if(visible)patch.read_at=now;
+    void supabase.from('message_receipts').update(patch).eq('message_id',receipt.message_id).eq('recipient_id',session.user.id);
+    if(visible)void markConversationRead(receipt.conversation_id);
+    void loadChats();
+   }).subscribe();
+  const callHistoryChannel=supabase.channel('call-history-refresh:'+session.user.id)
+   .on('postgres_changes',{event:'*',schema:'public',table:'call_history',filter:'caller_id=eq.'+session.user.id},()=>void loadCallHistory())
+   .on('postgres_changes',{event:'*',schema:'public',table:'call_history',filter:'callee_id=eq.'+session.user.id},()=>void loadCallHistory())
+   .subscribe();
+  return()=>{
+   void supabase.removeChannel(receiptsChannel);
+   void supabase.removeChannel(callHistoryChannel);
+  };
+ },[session?.user?.id,active?.id]);
+ useEffect(()=>{
+  if(!session||!supabase)return;
   void loadProfile();
   void loadChats();
   void loadCallHistory();
