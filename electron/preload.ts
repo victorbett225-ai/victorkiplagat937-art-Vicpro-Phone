@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('vicpro', {
   onAuthCallback: (callback: (url: string) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, url: string) => callback(url);
     ipcRenderer.on('vicpro:auth-callback', listener);
+    ipcRenderer.send('vicpro:auth-ready');
     return () => ipcRenderer.removeListener('vicpro:auth-callback', listener);
   }
 });
