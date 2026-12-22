@@ -6,6 +6,14 @@ The Supabase project `VicPro-Phone-Backend` has been created on the Free plan. I
 
 The Windows app is configured at build time with the project's **public** Supabase URL and publishable key. These are intended to be present in the desktop client; they are not service-role credentials. Never add a service-role key, database password, SMTP password or telecom secret to this repository or installer.
 
+## Installing and reopening the Windows app
+
+The installer targets the current Windows user (no administrator access is required). It creates a **VicPro Phone** desktop shortcut and a Start Menu entry. The app also repairs/re-creates those shortcuts when it starts, in case Windows or the installer did not create them the first time.
+
+After installation, close the installer and reopen VicPro Phone from the Desktop shortcut or Windows Start menu. You do not need to run the installer each time. Installing a newer build with the same app ID updates the existing app.
+
+The app's local session and settings are stored in Electron's persistent Windows user-data folder. Closing the app does not remove that data. The Windows installer is configured not to erase app data on uninstall, so uninstalling and reinstalling does not intentionally wipe the local profile.
+
 ## First sign-in and one-computer testing
 
 The app supports email OTP sign-in and a temporary guest account for testing. The second test-account window uses a separate persistent Electron session and signs in anonymously, then opens a direct conversation with the main account.
