@@ -45,7 +45,7 @@ create table if not exists public.call_signals (
  conversation_id uuid not null references public.conversations(id) on delete cascade,
  caller_id uuid not null references auth.users(id) on delete cascade,
  callee_id uuid not null references auth.users(id) on delete cascade,
- signal_type text not null check(signal_type in ('offer','answer','ice')),
+ signal_type text not null check(signal_type in ('offer','answer','ice','reject','hangup')),
  payload jsonb not null,
  created_at timestamptz not null default now(),
  expires_at timestamptz not null default (now() + interval '1 hour'),
