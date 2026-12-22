@@ -8,8 +8,8 @@ let testAccountWindow: BrowserWindow | null = null;
 const pendingAuthCallbacks: string[] = [];
 let authRendererReady = false;
 
-function writeStartupLog(label: string, error: unknown) {
-  const details = error instanceof Error ? error.stack || error.message : String(error);
+function writeStartupLog(label: string, error?: unknown) {
+  const details = error === undefined ? '' : error instanceof Error ? error.stack || error.message : String(error);
   const line = `[${new Date().toISOString()}] ${label}: ${details}\n`;
   try {
     const logDirectory = path.join(app.getPath('userData'), 'logs');
