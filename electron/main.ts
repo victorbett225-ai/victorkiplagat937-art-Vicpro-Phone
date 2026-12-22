@@ -1,5 +1,6 @@
 import { app, BrowserWindow, shell, Menu, ipcMain } from 'electron';
 import path from 'node:path';
+import fs from 'node:fs';
 
 const AUTH_PROTOCOL = 'vicpro';
 let mainWindow: BrowserWindow | null = null;
@@ -59,6 +60,41 @@ function createWindow() {
   else win.loadURL('http://127.0.0.1:5173');
   configureExternalLinks(win);
   return win;
+}
+
+
+function ensureWindowsShortcuts() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const target = process.execPath;
+  const options = {
+    target,
+    cwd: path.dirname(target),
+    description: 'VicPro Phone — accessible internet messaging and calls'
+  };
+  const startMenuFolder = path.join(
+    app.getPath('appData'),
+    'Microsoft',
+    'Windows',
+    'Start Menu',
+    'Programs',
+    'VicPro Phone'
+  );
+  const links = [
+    path.join(app.getPath('desktop'), 'VicPro Phone.lnk'),
+    path.join(startMenuFolder, 'VicPro Phone.lnk')
+  ];
+  try {
+    fs.mkdirSync(startMenuFolder, { recursive: true });
+  } catch (error) {
+    console.warn('Could not create VicPro Phone Start Menu folder:', error);
+  }
+  for (const shortcutPath of links) {
+    try {
+      shell.writeShortcutLink(shortcutPath, 'replace', options);
+    } catch (error) {
+      console.warn('Could not create VicPro Phone shortcut:', shortcutPath, error);
+    }
+  }
 }
 
 function createAppMenu() {
@@ -145,6 +181,7 @@ if (!hasSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
+    ensureWindowsShortcuts();
     createAppMenu();
     createWindow();
     app.on('activate', () => {
