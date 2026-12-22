@@ -1,0 +1,55 @@
+name: Deploy VicPro Phone web app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.env.production'
+      - 'src/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/web-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out VicPro Phone
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Build browser app
+        run: npm run build
+      - name: Upload browser app for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish VicPro Phone web app
+        id: deployment
+        uses: actions/deploy-pages@v4
