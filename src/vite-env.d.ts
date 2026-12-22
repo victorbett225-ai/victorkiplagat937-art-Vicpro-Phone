@@ -15,6 +15,7 @@ interface Window {
     version: string;
     openTestAccount?: (publicId: string) => Promise<{ opened: boolean; reused: boolean }>;
     openExternalAuth?: (url: string) => Promise<boolean>;
+    showMainWindow?: () => void;
     onAuthCallback?: (callback: (url: string) => void) => () => void;
   };
 }
