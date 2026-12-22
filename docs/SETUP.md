@@ -8,11 +8,13 @@ The Windows app is configured at build time with the project's **public** Supaba
 
 ## Installing and reopening the Windows app
 
-The corrected Windows installer is a **one-click, current-user installation**. It does not offer an all-users/admin installation choice and installs under the signed-in Windows account. The installer itself creates the Desktop shortcut and Start Menu shortcut before it tries to launch the app; shortcut creation no longer depends on the app starting successfully. The build pipeline installs the generated setup file on a Windows runner, checks both shortcut targets, then launches the packaged program and checks that its main window appears.
+The corrected Windows installer is a **one-click, current-user installation** (preview version 0.1.2). It uses the current stable electron-builder 26.18.1 NSIS packaging engine. It does not offer an all-users/admin installation choice and installs under the signed-in Windows account. The installer itself creates the Desktop shortcut and Start Menu shortcut before it tries to launch the app; shortcut creation no longer depends on the app starting successfully. The build pipeline installs the generated setup file on a Windows runner, checks both shortcut targets, launches the app from the Desktop shortcut, runs the installer again while the app is still open, verifies that the installer closes the running app and completes, checks that both shortcuts are recreated, and launches the app again.
 
 Install once. After setup finishes, open **VicPro Phone** from the Desktop icon or press the Windows key and type **VicPro Phone**. Do not run the setup file again just to reopen the app. A newer installer keeps the same application ID and updates the existing per-user installation. The installer preserves the local app-data folder when uninstalling.
 
 The app's local session and settings are stored in Electron's persistent Windows user-data folder. Closing the app does not remove that data. If the main window cannot load, the app writes a startup diagnostic log in the VicPro Phone user-data folder under `logs/startup.log`.
+
+**Windows SmartScreen notice:** this preview installer is not code-signed. Windows may show “Windows protected your PC” or “Unknown publisher” and require **More info → Run anyway**. This is the result of missing publisher signing/reputation, not a separate VicPro error. A self-signed certificate does not remove the warning. A trusted code-signing service or Microsoft Store distribution is required to improve publisher verification; neither has been purchased or enabled. Only run an installer obtained from the official VicPro release and verify its SHA-256 checksum when one is provided.
 
 ## First sign-in and one-computer testing
 
