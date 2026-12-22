@@ -1,6 +1,6 @@
 {
   "name": "vicpro-phone",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "VicPro Phone internet communications for Windows",
   "main": "dist-electron/main.js",
@@ -51,15 +51,16 @@
       "artifactName": "VicPro-Phone-Setup-${version}.${ext}"
     },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowElevation": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "VicPro Phone",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
-      "allowElevation": false
+      "installerDebugLogging": true,
+      "include": "build/installer.nsh"
     }
   }
 }
