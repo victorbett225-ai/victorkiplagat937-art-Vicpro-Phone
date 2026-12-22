@@ -52,7 +52,7 @@ function deliverAuthCallback(value: string) {
   if (authRendererReady && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
     flushAuthCallbacks(mainWindow);
   }
-  mainWindow?.focus();
+  showMainWindow();
 }
 
 function flushAuthCallbacks(win: BrowserWindow) {
