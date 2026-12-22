@@ -385,7 +385,7 @@ create table if not exists public.message_attachments (
   object_path text not null unique,
   file_name text not null,
   mime_type text not null,
-  file_size bigint not null check (file_size > 0 and file_size <= 26214400),
+  file_size bigint not null check (file_size > 0 and file_size <= 52428800),
   created_at timestamptz not null default now()
 );
 create index if not exists message_attachments_conversation_idx on public.message_attachments(conversation_id,created_at);
@@ -413,7 +413,7 @@ values (
  'message-attachments',
  'message-attachments',
  false,
- 26214400,
+ 52428800,
  array[
  'application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
  'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -481,7 +481,10 @@ create policy "users refresh own presence" on public.user_presence
  for update to authenticated using (user_id=(select auth.uid())) with check (user_id=(select auth.uid()));
 grant insert,update on public.user_presence to authenticated;
 revoke all on public.user_presence from public,anon;
-revoke select on public.user_presence from authenticated;
+drop policy if exists "users read own presence" on public.user_presence;
+create policy "users read own presence" on public.user_presence
+ for select to authenticated using (user_id=(select auth.uid()));
+grant select on public.user_presence to authenticated;
 
 create or replace function private.is_user_reachable(target_user_id uuid)
 returns boolean
@@ -519,6 +522,17 @@ do $$
 begin
  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='conversation_members') then
   alter publication supabase_realtime add table public.conversation_members;
+ end if;
+end;
+$$;
+
+
+-- Attachment metadata is replicated so recipients can refresh the message once
+-- the private object has finished uploading.
+do $$
+begin
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='message_attachments') then
+  alter publication supabase_realtime add table public.message_attachments;
  end if;
 end;
 $$;

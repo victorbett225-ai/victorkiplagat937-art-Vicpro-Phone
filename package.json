@@ -1,6 +1,6 @@
 {
   "name": "vicpro-phone",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "description": "VicPro Phone internet communications for Windows",
   "main": "dist-electron/main.js",
@@ -14,7 +14,8 @@
     "@supabase/supabase-js": "^2.89.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "tus-js-client": "^4.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
