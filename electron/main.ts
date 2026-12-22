@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, Menu, ipcMain } from 'electron';
+import { app, BrowserWindow, shell, Menu, ipcMain, dialog } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -7,6 +7,33 @@ let mainWindow: BrowserWindow | null = null;
 let testAccountWindow: BrowserWindow | null = null;
 const pendingAuthCallbacks: string[] = [];
 let authRendererReady = false;
+
+function writeStartupLog(label: string, error: unknown) {
+  const details = error instanceof Error ? error.stack || error.message : String(error);
+  const line = `[${new Date().toISOString()}] ${label}: ${details}\n`;
+  try {
+    const logDirectory = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(logDirectory, { recursive: true });
+    fs.appendFileSync(path.join(logDirectory, 'startup.log'), line, 'utf8');
+  } catch (logError) {
+    console.error(line, logError);
+  }
+}
+
+function showStartupError(title: string, error: unknown) {
+  writeStartupLog(title, error);
+  const logPath = path.join(app.getPath('userData'), 'logs', 'startup.log');
+  const details = error instanceof Error ? error.message : String(error);
+  dialog.showErrorBox(title, `${details}\n\nA diagnostic log was saved to:\n${logPath}`);
+}
+
+process.on('uncaughtException', (error) => {
+  showStartupError('VicPro Phone encountered a startup error', error);
+  app.quit();
+});
+process.on('unhandledRejection', (reason) => {
+  writeStartupLog('Unhandled promise rejection', reason);
+});
 
 function isVicProAuthUrl(value: string): boolean {
   try {
@@ -20,7 +47,9 @@ function isVicProAuthUrl(value: string): boolean {
 function deliverAuthCallback(value: string) {
   if (!isVicProAuthUrl(value)) return;
   pendingAuthCallbacks.push(value);
-  if (authRendererReady && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) flushAuthCallbacks(mainWindow);
+  if (authRendererReady && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
+    flushAuthCallbacks(mainWindow);
+  }
   mainWindow?.focus();
 }
 
@@ -33,7 +62,7 @@ function flushAuthCallbacks(win: BrowserWindow) {
 
 function configureExternalLinks(win: BrowserWindow) {
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https:')) shell.openExternal(url);
+    if (url.startsWith('https:')) void shell.openExternal(url);
     return { action: 'deny' };
   });
 }
@@ -55,46 +84,29 @@ function createWindow() {
   });
   mainWindow = win;
   win.webContents.on('did-finish-load', () => flushAuthCallbacks(win));
-  win.on('closed', () => { if (mainWindow === win) { mainWindow = null; authRendererReady = false; } });
-  if (app.isPackaged) win.loadFile(path.join(__dirname, '../dist/index.html'));
-  else win.loadURL('http://127.0.0.1:5173');
+  win.webContents.on('render-process-gone', (_event, details) => {
+    writeStartupLog('Renderer process exited', details);
+    if (!win.isDestroyed()) {
+      dialog.showErrorBox(
+        'VicPro Phone display stopped',
+        'The app window stopped responding. Close and reopen VicPro Phone. A diagnostic log was saved in the app data folder.'
+      );
+    }
+  });
+  win.on('closed', () => {
+    if (mainWindow === win) {
+      mainWindow = null;
+      authRendererReady = false;
+    }
+  });
+  const loadTask = app.isPackaged
+    ? win.loadFile(path.join(__dirname, '../dist/index.html'))
+    : win.loadURL('http://127.0.0.1:5173');
+  void loadTask.catch((error) => {
+    showStartupError('VicPro Phone could not open its main window', error);
+  });
   configureExternalLinks(win);
   return win;
-}
-
-
-function ensureWindowsShortcuts() {
-  if (process.platform !== 'win32' || !app.isPackaged) return;
-  const target = process.execPath;
-  const options = {
-    target,
-    cwd: path.dirname(target),
-    description: 'VicPro Phone — accessible internet messaging and calls'
-  };
-  const startMenuFolder = path.join(
-    app.getPath('appData'),
-    'Microsoft',
-    'Windows',
-    'Start Menu',
-    'Programs',
-    'VicPro Phone'
-  );
-  const links = [
-    path.join(app.getPath('desktop'), 'VicPro Phone.lnk'),
-    path.join(startMenuFolder, 'VicPro Phone.lnk')
-  ];
-  try {
-    fs.mkdirSync(startMenuFolder, { recursive: true });
-  } catch (error) {
-    console.warn('Could not create VicPro Phone Start Menu folder:', error);
-  }
-  for (const shortcutPath of links) {
-    try {
-      shell.writeShortcutLink(shortcutPath, 'replace', options);
-    } catch (error) {
-      console.warn('Could not create VicPro Phone shortcut:', shortcutPath, error);
-    }
-  }
 }
 
 function createAppMenu() {
@@ -108,9 +120,9 @@ function createAppMenu() {
       { role: 'togglefullscreen', label: 'Toggle full screen' }
     ] },
     { label: 'Help', submenu: [
-      { label: 'Accessibility guide', click: () => shell.openExternal('https://github.com/victorbett225-ai/victorkiplagat937-art-Vicpro-Phone/blob/main/docs/ACCESSIBILITY.md') },
-      { label: 'One-computer test guide', click: () => shell.openExternal('https://github.com/victorbett225-ai/victorkiplagat937-art-Vicpro-Phone/blob/main/docs/ONE_COMPUTER_TEST.md') },
-      { label: 'Project on GitHub', click: () => shell.openExternal('https://github.com/victorbett225-ai/victorkiplagat937-art-Vicpro-Phone') }
+      { label: 'Accessibility guide', click: () => void shell.openExternal('https://github.com/victorbett225-ai/victorkiplagat937-art-Vicpro-Phone/blob/main/docs/ACCESSIBILITY.md') },
+      { label: 'One-computer test guide', click: () => void shell.openExternal('https://github.com/victorbett225-ai/victorkiplagat937-art-Vicpro-Phone/blob/main/docs/ONE_COMPUTER_TEST.md') },
+      { label: 'Project on GitHub', click: () => void shell.openExternal('https://github.com/victorbett225-ai/victorkiplagat937-art-Vicpro-Phone') }
     ] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -120,7 +132,6 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
-  app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
   ipcMain.on('vicpro:auth-ready', (event) => {
     if (mainWindow && event.sender.id === mainWindow.webContents.id) {
       authRendererReady = true;
@@ -128,15 +139,18 @@ if (!hasSingleInstanceLock) {
     }
   });
 
-  const startupAuthUrl = process.argv.find(arg => isVicProAuthUrl(arg));
+  const startupAuthUrl = process.argv.find((arg) => isVicProAuthUrl(arg));
   if (startupAuthUrl) pendingAuthCallbacks.push(startupAuthUrl);
 
   app.on('second-instance', (_event, commandLine) => {
-    const authUrl = commandLine.find(arg => isVicProAuthUrl(arg));
+    const authUrl = commandLine.find((arg) => isVicProAuthUrl(arg));
     if (authUrl) deliverAuthCallback(authUrl);
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
       mainWindow.focus();
+    } else if (app.isReady()) {
+      createWindow();
     }
   });
 
@@ -150,6 +164,7 @@ if (!hasSingleInstanceLock) {
       throw new Error('A valid public VicPro ID is required to open the test account.');
     }
     if (testAccountWindow && !testAccountWindow.isDestroyed()) {
+      testAccountWindow.show();
       testAccountWindow.focus();
       return { opened: true, reused: true };
     }
@@ -181,12 +196,17 @@ if (!hasSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
-    ensureWindowsShortcuts();
+    if (process.platform === 'win32' && app.isPackaged) {
+      app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
+    }
     createAppMenu();
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
+  }).catch((error) => {
+    showStartupError('VicPro Phone could not start', error);
+    app.quit();
   });
 
   app.on('window-all-closed', () => {
