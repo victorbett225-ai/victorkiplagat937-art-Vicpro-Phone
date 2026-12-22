@@ -27,12 +27,12 @@ The deployment workflow publishes future changes to that address when relevant f
 
 ## Supabase email verification redirect
 
-The desktop and browser versions use different return addresses after a user clicks an email sign-in link. Keep the existing desktop URL and add the web URL:
+The desktop and browser versions use different return addresses after a user clicks an email sign-in link or completes OAuth. Keep the existing desktop URL and add the web URL:
 
 - Desktop: `vicpro://auth/callback`
 - Browser: `https://victorbett225-ai.github.io/victorkiplagat937-art-Vicpro-Phone/`
 
-To add them, open **Supabase Dashboard → Authentication → URL Configuration → Redirect URLs** and add both exact values. The browser version also accepts the six-to-eight digit code typed into the verification field, so a user can sign in without opening the email link.
+To add them, open **Supabase Dashboard → Authentication → URL Configuration → Redirect URLs** and add both exact values. The app supports email/password, optional six-to-eight digit email codes, and Google/Microsoft/Apple OAuth when those providers are configured in Supabase. The desktop deep-link handler exchanges the PKCE authorization code for a session; the website client handles the browser return.
 
 If Supabase reports that a redirect is not allowed, VicPro Phone announces the exact URL that must be added.
 
@@ -43,4 +43,4 @@ If Supabase reports that a redirect is not allowed, VicPro Phone announces the e
 - For a two-person test on one computer, open the web app in a separate private/incognito window or a separate browser profile and sign in with the second account. Keep the primary account in the normal browser window. The Windows desktop app's dedicated second-test-account window remains a desktop-only convenience.
 - A private window may need its own email verification. Temporary guest sign-in is available only when Anonymous Sign-Ins are enabled in Supabase.
 
-The browser version still shares the current preview's limitations: one-to-one VicPro internet calls only, no ordinary mobile/landline calling, no group calling, no screen sharing, no TURN relay and no end-to-end encryption. Screen-reader and real-device testing is still required before claiming full accessibility.
+The browser version supports screen sharing during one-to-one video calls where the browser grants display-capture permission. It still shares the preview's limitations: calls only reach registered VicPro users, no ordinary mobile/landline calling, no group calling, no TURN relay and no end-to-end encryption. Browser notifications require the website session to remain open; web push after the browser is fully closed has not been implemented. Screen-reader and real-device testing is still required before claiming full accessibility.
