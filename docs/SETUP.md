@@ -10,6 +10,12 @@ The Windows app is configured at build time with the project's **public** Supaba
 
 The app supports email OTP sign-in and a temporary guest account for testing. The second test-account window uses a separate persistent Electron session and signs in anonymously, then opens a direct conversation with the main account.
 
+The Windows desktop build registers the `vicpro://auth/callback` protocol for email verification links. Add this exact value to **Authentication → URL Configuration → Redirect URLs** in Supabase:
+
+`vicpro://auth/callback`
+
+Without this allow-list entry, Supabase may use the project Site URL fallback (often a local development URL such as localhost), which cannot return a session to the installed Windows app. A confirmation link is single-use; do not click the same email link more than once. For the most reliable experience with email security scanners, the Confirm signup and Magic link email templates can use `{{ .Token }}` to send a one-time code instead of `{{ .ConfirmationURL }}`; VicPro Phone accepts that code in its verification field.
+
 Before the second window can create its temporary account, enable **Anonymous Sign-Ins** once in the Supabase Dashboard:
 
 1. Open the VicPro-Phone-Backend project.
