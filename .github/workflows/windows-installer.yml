@@ -9,7 +9,10 @@ on:
       - 'electron/**'
       - 'package.json'
       - 'vite.config.ts'
-      - 'build/**'\n      - '.github/scripts/**'\n      - 'docs/**'\n      - '.github/workflows/windows-installer.yml'
+      - 'build/**'
+      - '.github/scripts/**'
+      - 'docs/**'
+      - '.github/workflows/windows-installer.yml'
 jobs:
   build:
     runs-on: windows-latest
