@@ -100,3 +100,12 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .call-history-row>div{display:grid;gap:5px}
 .call-history-row b{font-size:12px;color:#e6edff}
 .call-history-row small{font-size:10px;color:#91a0bd}
+
+.participant-dialog{max-width:620px}
+.participant-options{display:grid;gap:7px;max-height:45vh;overflow:auto;margin:14px 0}
+.participant-option{display:flex;align-items:center;gap:12px;padding:11px 12px;background:#0e1930;border:1px solid #314363;border-radius:9px;cursor:pointer}
+.participant-option input{width:18px;height:18px;accent-color:#8da4ff}
+.participant-option span{display:grid;gap:3px}
+.participant-option b{font-size:12px;color:#e9efff}
+.participant-option small{font-size:10px;color:#9eabc5}
+.participant-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}
