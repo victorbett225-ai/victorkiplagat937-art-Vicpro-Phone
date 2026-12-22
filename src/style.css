@@ -109,3 +109,19 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .participant-option b{font-size:12px;color:#e9efff}
 .participant-option small{font-size:10px;color:#9eabc5}
 .participant-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}
+
+
+/* Voice-message recording, preview, playback speed and view-once controls. */
+.auth-card>label{display:block;margin:12px 0 2px;color:#c8d3ed;font-size:12px;font-weight:600}
+.voice-draft-panel{display:grid;gap:10px;margin-top:12px;padding:13px;background:#101d34;border:1px solid #405781;border-radius:11px}
+.voice-draft-panel>b{font-size:12px;color:#e8eeff}
+.voice-draft-panel audio,.message-attachment audio{width:100%;max-width:520px;min-height:40px}
+.voice-speed-control{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;color:#d7e1f7;font-size:11px}
+.voice-speed-control select{padding:7px 9px;border:1px solid #435980;border-radius:7px;background:#0b1428;color:#f1f4ff;font-size:11px}
+.voice-view-once-option{display:flex;align-items:center;gap:8px;color:#e1e9fc;font-size:11px}
+.voice-view-once-option input{width:17px;height:17px;accent-color:#8ea4ff}
+.voice-draft-actions{display:flex;gap:8px;flex-wrap:wrap}
+.voice-draft-ready{color:#c9d6ff;font-size:11px;padding:8px 0}
+.view-once-play{display:inline-flex;align-items:center;justify-content:center;align-self:start;padding:9px 12px;background:#26395f;border:1px solid #6b82ba;border-radius:8px;color:#f0f4ff;font-size:11px;font-weight:600}
+.view-once-play:focus-visible{outline:3px solid #cad4ff;outline-offset:3px}
+.view-once-expired{display:inline-block;padding:8px 10px;border-radius:7px;background:#101b30;color:#b9c6e1;font-size:11px}
