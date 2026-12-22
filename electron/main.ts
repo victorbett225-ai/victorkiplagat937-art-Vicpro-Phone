@@ -196,6 +196,7 @@ if (!hasSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
+    app.setAppUserModelId('com.vicpro.phone');
     if (process.platform === 'win32' && app.isPackaged) {
       app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
     }
@@ -207,6 +208,10 @@ if (!hasSingleInstanceLock) {
   }).catch((error) => {
     showStartupError('VicPro Phone could not start', error);
     app.quit();
+  });
+
+  app.on('before-quit', () => {
+    writeStartupLog('VicPro Phone is shutting down');
   });
 
   app.on('window-all-closed', () => {
