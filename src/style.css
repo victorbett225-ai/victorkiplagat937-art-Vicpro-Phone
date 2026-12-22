@@ -53,3 +53,5 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .saved-contacts h3,.directory>h3{font:700 14px Manrope;margin:0 0 10px;color:#dfe7f8}
 .call-controls button:focus-visible{outline:3px solid #c7d0ff;outline-offset:3px}
 @media(max-width:900px){.settings-panel{padding:18px}.settings-row{align-items:flex-start;flex-direction:column}.settings-row>label,.settings-row>div:first-child{width:100%}}
+
+.enable-speaker-audio{align-self:center;margin:8px auto;padding:10px 16px;border-radius:9px;background:#415eaa;border:1px solid #8ba4ff;color:#fff;font-weight:700}
