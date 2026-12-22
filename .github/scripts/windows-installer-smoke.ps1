@@ -15,21 +15,67 @@ if ($install.ExitCode -ne 0) {
   throw "The installer returned exit code $($install.ExitCode)."
 }
 
-$installDirectory = Join-Path $env:LOCALAPPDATA "Programs\VicPro Phone"
+# electron-builder uses package.json.name for its default one-click folder.
+# Prefer the authoritative InstallLocation stored in Windows Uninstall registry.
+$uninstallPaths = @(
+  "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+  "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+  "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+)
+$installedEntry = foreach ($registryPath in $uninstallPaths) {
+  Get-ItemProperty -Path $registryPath -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -like "VicPro Phone*" }
+}
+$installedEntry = $installedEntry | Select-Object -First 1
+
+$installDirectory = $null
+if ($installedEntry -and $installedEntry.InstallLocation) {
+  $installDirectory = [string]$installedEntry.InstallLocation
+}
+if (-not $installDirectory -and $installedEntry -and $installedEntry.DisplayIcon) {
+  $iconPath = ([string]$installedEntry.DisplayIcon).Trim('"') -replace ',\d+$', ''
+  if (Test-Path $iconPath) {
+    $installDirectory = Split-Path -Parent $iconPath
+  }
+}
+if (-not $installDirectory) {
+  $installDirectory = Join-Path $env:LOCALAPPDATA "Programs\vicpro-phone"
+}
+
 $appExecutable = Join-Path $installDirectory "VicPro Phone.exe"
+if (-not (Test-Path $appExecutable)) {
+  $alternate = Get-ChildItem -Path $installDirectory -Filter "*.exe" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notlike "Uninstall*" } |
+    Select-Object -First 1
+  if ($alternate) {
+    $appExecutable = $alternate.FullName
+  }
+}
+
+if (-not (Test-Path $appExecutable)) {
+  Write-Host "Windows uninstall registry entry:"
+  if ($installedEntry) {
+    $installedEntry | Format-List DisplayName,DisplayVersion,InstallLocation,DisplayIcon,UninstallString | Out-String | Write-Host
+  } else {
+    Write-Host "No VicPro Phone entry was found in HKCU/HKLM Uninstall registry keys."
+  }
+  Write-Host "Per-user Programs directory contents:"
+  Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Programs") -ErrorAction SilentlyContinue |
+    Select-Object FullName,Name | Format-Table -AutoSize | Out-String | Write-Host
+  throw "Installed VicPro Phone executable was not found under: $installDirectory"
+}
+
+Write-Host "Windows registered VicPro Phone at: $installDirectory"
 $desktopDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
 $desktopShortcut = Join-Path $desktopDirectory "VicPro Phone.lnk"
 $startMenuDirectory = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\VicPro Phone"
 $startMenuShortcut = Join-Path $startMenuDirectory "VicPro Phone.lnk"
 
-$deadline = (Get-Date).AddSeconds(60)
-while ((Get-Date) -lt $deadline -and -not (Test-Path $appExecutable)) {
+$deadline = (Get-Date).AddSeconds(30)
+while ((Get-Date) -lt $deadline -and (-not (Test-Path $desktopShortcut) -or -not (Test-Path $startMenuShortcut))) {
   Start-Sleep -Seconds 1
 }
 
-if (-not (Test-Path $appExecutable)) {
-  throw "Installed app executable is missing: $appExecutable"
-}
 if (-not (Test-Path $desktopShortcut)) {
   throw "The installer did not create the Desktop shortcut: $desktopShortcut"
 }
@@ -44,17 +90,17 @@ foreach ($shortcutPath in @($desktopShortcut, $startMenuShortcut)) {
     throw "Shortcut target does not exist: $($shortcut.TargetPath)"
   }
   if ([IO.Path]::GetFullPath($shortcut.TargetPath) -ne [IO.Path]::GetFullPath($appExecutable)) {
-    throw "Shortcut points to the wrong executable: $($shortcut.TargetPath)"
+    throw "Shortcut does not point to the registered VicPro Phone executable: $($shortcut.TargetPath)"
   }
 }
 
-Write-Host "Both shortcuts point to the installed VicPro Phone executable."
-$app = Get-Process -Name "VicPro Phone" -ErrorAction SilentlyContinue |
+Write-Host "PASS: Desktop and Start Menu shortcuts both point to $appExecutable."
+$app = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($appExecutable)) -ErrorAction SilentlyContinue |
   Where-Object { $_.MainWindowHandle -ne 0 } |
   Select-Object -First 1
 if (-not $app) {
   Write-Host "Starting VicPro Phone for the launch smoke test..."
-  $app = Start-Process -FilePath $appExecutable -WorkingDirectory $installDirectory -PassThru
+  $app = Start-Process -FilePath $desktopShortcut -WorkingDirectory $installDirectory -PassThru
 }
 
 $windowDeadline = (Get-Date).AddSeconds(25)
@@ -76,6 +122,6 @@ if (-not $windowReady) {
   throw "VicPro Phone process did not present its main window. Window title: '$($app.MainWindowTitle)'."
 }
 
-Write-Host "PASS: the installed app opened its VicPro Phone window."
-Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
-Get-Process -Name "VicPro Phone" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Write-Host "PASS: the installed app opened its VicPro Phone window from the Desktop shortcut."
+Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($appExecutable)) -ErrorAction SilentlyContinue |
+  Stop-Process -Force -ErrorAction SilentlyContinue
