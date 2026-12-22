@@ -2,7 +2,7 @@
   "name": "vicpro-phone",
   "version": "0.2.0",
   "private": true,
-  "description": "VicPro Phone internet communications for Windows",
+  "description": "Accessible messaging and internet voice/video for VicPro Phone on Windows and web",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
