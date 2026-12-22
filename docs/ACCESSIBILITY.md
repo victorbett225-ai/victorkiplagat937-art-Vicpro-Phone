@@ -1,34 +1,64 @@
-# Accessibility in VicPro Phone
+# VicPro Phone accessibility guide
 
-Accessibility is a core product requirement. VicPro Phone is being built so blind, low-vision, deaf, hard-of-hearing, motor-impaired and other disabled people can use the same communication features.
+Accessibility is a core product requirement. The Windows app uses semantic HTML controls, keyboard focus styling, screen-reader live announcements, accessible call dialogs, reduced-motion and high-contrast styling.
 
-## Windows screen readers
+## Screen readers
 
-The Windows desktop client uses Electron and Chromium. Electron documents that it automatically enables accessibility support when it detects assistive technology. This is intended to work with Windows screen readers such as Narrator and NVDA. We must continue to test actual released builds with both tools; automatic platform support does not by itself prove that every screen is accessible.
+The Electron/Chromium desktop app is intended to work with Windows Narrator, NVDA and JAWS. The source includes:
+- Named buttons, form fields, navigation and main landmarks.
+- A Skip to main content link and visible keyboard focus.
+- Live announcements for incoming messages, call state, errors, microphone/camera state and contact search results.
+- Keyboard-focus containment for incoming-call and active-call dialogs, Escape support and focus restoration.
+- A spoken call-guidance option. It tries an installed English female-sounding system voice (for example a voice named Zira, Jenny or Aria) and falls back to an installed English/system voice if none matches. Actual voices depend on Windows speech voices installed on the computer.
+- A Voice guidance on/off button in the top bar to avoid speech overlap when preferred.
 
-## Current implementation
+Do not claim full accessibility conformance until the packaged application has been manually tested with the target screen readers.
 
-- Native HTML buttons, inputs, navigation and main landmarks.
-- Programmatic accessible names for search, sign-in, message and call controls.
-- Keyboard-visible focus outlines and a Skip to main content link.
-- Live announcements for incoming messages, call connection state, microphone and camera state, and errors.
-- Message history exposed as a labelled live log.
-- Incoming-call and active-call dialogs with focus moved into the dialog, Tab/Shift+Tab focus containment, Escape handling, and focus restoration when the dialog closes.
-- Reduced-motion preferences and Windows forced-colors/high-contrast styling.
-- Native Windows View menu with keyboard-accessible zoom in, zoom out, reset zoom, and full-screen commands.
-- Email and phone inputs use appropriate input types and autocomplete hints.
+## Keyboard shortcuts
 
-## Required manual release checks
+Shortcuts are active when focus is not inside a text input or message field. Press F1 or Ctrl+/ to open the in-app shortcut guide.
 
-Before each public release, test on a real Windows 10 and Windows 11 machine:
+| Shortcut | Action |
+|---|---|
+| D | Open contact search / dial |
+| Enter | Search or activate the focused result/control |
+| V once | Start a voice call |
+| V twice quickly | Start a video call |
+| E | End the active call |
+| M | Mute/unmute microphone during a call |
+| C | Turn camera on/off during a video call |
+| Shift+M | Open Messages and focus the message field |
+| A | Open add-participant information during a call; otherwise open contacts |
+| S | Announces that screen sharing is not yet available |
+| Escape | Close the current dialog/picker |
 
-1. Narrator: navigate the whole app using keyboard and Narrator scan mode. Confirm every control has a useful name, role, and state.
-2. NVDA: repeat the full workflow using Tab, Shift+Tab, Enter, Space, arrow keys, and NVDA browse/focus modes.
-3. Complete registration, sign in, search for a contact, open a conversation, send and receive messages, answer/decline a call, mute/unmute, turn camera on/off, and end a call without using a mouse.
-4. Confirm focus enters and returns from call dialogs correctly and does not escape behind a modal call.
-5. Test Windows high contrast, 200% text scaling/zoom, the View menu zoom commands, and the reduced-motion setting.
-6. Confirm that screen-reader announcements are useful and are not excessively repetitive.
+The voice shortcut uses a short double-press window: one V starts voice calling, and two quick V presses start video calling. The shortcut is ignored while typing.
 
-## Accessibility release gate
+## Messages, attachments and emoji
 
-Do not describe a build as fully accessible or WCAG-conformant until the relevant flows have been tested with assistive technology, keyboard-only operation, contrast and zoom checks, and an accessibility audit. Fix blockers before public release.
+In a conversation, the message field is followed by Attach, Emoji and Send controls. Tab from the message field moves to Attach; Enter opens the attachment choices. Select Documents, Images, Audio and video, All supported files, or Share a contact card. File choices open the Windows file picker. After selecting a file, focus returns to Attach so Tab can move to Emoji.
+
+The emoji picker includes a searchable set of common emojis. Choose one to insert it into the draft. Pressing Tab from the final emoji returns focus to the message field.
+
+Attachments use a private Storage bucket and signed links. The current preview permits common document/image/audio/video formats up to 25 MB. It is not a full cloud-drive or arbitrary-file-sharing service.
+
+## One-computer call testing
+
+The Windows client can open a second Electron window with a separate persistent authentication session. That window creates a temporary guest account and opens a direct conversation with the primary account.
+
+Enable Anonymous Sign-Ins once in Supabase Auth before using the temporary account window. Both app windows run on the same computer, so use headphones to reduce acoustic feedback and allow microphone/camera access when Windows asks.
+
+The separate test-account window is for real app-to-app signaling and WebRTC testing. The in-app “Test incoming ringtone” button is only a local alert simulation and does not connect another person.
+
+## Required manual checks
+
+Before a public release, test on Windows 10 and Windows 11 with Narrator, NVDA and JAWS where available:
+1. Complete sign-in, temporary guest sign-in and contact search with keyboard only.
+2. Confirm each control has a meaningful accessible name, role, state and focus indication.
+3. Send and receive text messages, attach a document and an image, share a contact card, search/select an emoji, and send the draft.
+4. Open the second test-account window and complete incoming call, ringing, answer, reject, mute, camera and end-call flows.
+5. Confirm spoken offline, invalid number, unknown contact and no-connection messages are clear and not excessively repetitive.
+6. Test high contrast, 200% zoom/text scaling, reduced motion and the native View menu zoom commands.
+7. Confirm focus moves into and returns from dialogs and pickers correctly.
+
+Do not call the app fully accessible or WCAG-conformant until these checks have been performed on the packaged application and recorded.
