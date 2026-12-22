@@ -1,0 +1,46 @@
+# VicPro Phone in a web browser
+
+VicPro Phone is being built for two ways of opening the same React client:
+
+- Windows desktop app: installed on the computer, with Desktop and Start Menu shortcuts.
+- Browser app: opened through an HTTPS website in Edge, Chrome, Firefox or another supported browser.
+
+The browser app uses the same Supabase project and account data as the Windows app. It does not need a second database.
+
+## Free web hosting
+
+The repository includes a GitHub Pages deployment workflow. The browser build is generated from the same `.env.production` public Supabase URL and publishable key used by the desktop build. The publishable key is intended to be included in browser and desktop clients; never use a Supabase secret or service-role key here.
+
+One repository setting is required before the first deployment:
+
+1. Open the VicPro Phone repository on GitHub.
+2. Open **Settings**.
+3. Under **Code and automation**, open **Pages**.
+4. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+5. Save if GitHub shows a Save button.
+
+Then open the repository's **Actions** tab and select **Deploy VicPro Phone web app**. When the latest run completes successfully, open:
+
+`https://victorbett225-ai.github.io/victorkiplagat937-art-Vicpro-Phone/`
+
+The deployment workflow publishes future changes to that address when relevant files are updated on the `main` branch. GitHub Pages is used so there is no separate paid hosting service configured.
+
+## Supabase email verification redirect
+
+The desktop and browser versions use different return addresses after a user clicks an email sign-in link. Keep the existing desktop URL and add the web URL:
+
+- Desktop: `vicpro://auth/callback`
+- Browser: `https://victorbett225-ai.github.io/victorkiplagat937-art-Vicpro-Phone/`
+
+To add them, open **Supabase Dashboard → Authentication → URL Configuration → Redirect URLs** and add both exact values. The browser version also accepts the six-to-eight digit code typed into the verification field, so a user can sign in without opening the email link.
+
+If Supabase reports that a redirect is not allowed, VicPro Phone announces the exact URL that must be added.
+
+## Browser permissions and two-account testing
+
+- Use the HTTPS browser address for voice/video calls; browsers require a secure context and your permission to use the microphone and camera.
+- Allow microphone or camera access when the browser asks. Check the browser's site-permission settings if access was previously blocked.
+- For a two-person test on one computer, open the web app in a separate private/incognito window or a separate browser profile and sign in with the second account. Keep the primary account in the normal browser window. The Windows desktop app's dedicated second-test-account window remains a desktop-only convenience.
+- A private window may need its own email verification. Temporary guest sign-in is available only when Anonymous Sign-Ins are enabled in Supabase.
+
+The browser version still shares the current preview's limitations: one-to-one VicPro internet calls only, no ordinary mobile/landline calling, no group calling, no screen sharing, no TURN relay and no end-to-end encryption. Screen-reader and real-device testing is still required before claiming full accessibility.
