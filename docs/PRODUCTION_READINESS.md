@@ -1,27 +1,42 @@
-# VicPro Phone production readiness
+# VicPro Phone release readiness
 
-**Status: early MVP source and unsigned Windows preview installer; not production-ready.**
+**Current status: connected Windows test preview, not production-ready.**
 
-The repository has a Windows x64 Electron client and a Windows CI build. A successful build only proves that the client compiles and the installer is packaged. It does not prove that the online service is deployed, that real users can register, that calls work across real networks, or that the product is secure.
+The VicPro Phone Supabase project is provisioned on the Free plan and the core database schema, RLS policies, public VicPro IDs, self-chat, attachments, online presence and call signalling are installed. The Windows x64 NSIS installer built successfully in GitHub Actions run 51056069437 from source commit 434b5e76426c11c795fa7fc57167c0d87b587ae5.
 
-## Verified in repository / build
+## Implemented in this preview
 
-- Windows x64 NSIS installer build completed successfully in GitHub Actions (build run 51031075814).
-- Client code has email and phone OTP flows, direct messaging UI, WebRTC call UI, screen-reader semantics and keyboard zoom controls.
-- Database schema source has profiles, contact lookup RPC, conversation and membership tables, message RLS and per-user call signaling RLS.
-- The call signaling implementation was changed to database rows filtered by recipient rather than a shared broadcast channel.
+- Email OTP and phone OTP client flows.
+- Human-readable public VicPro IDs (for example `Victor005`).
+- Exact-match contact lookup by VicPro ID, email address or fully formatted international phone number.
+- Direct conversations and a personal “Notes to myself” conversation.
+- Text messaging, private file attachments (25 MB maximum, supported MIME allowlist), emoji selection and contact cards.
+- One-to-one WebRTC voice/video calls with incoming-call signalling, ring alert, answer, reject, hang-up and microphone/camera controls.
+- Online-presence heartbeat and spoken prompts for incomplete contact details, unknown accounts, offline contacts and calls that fail to connect.
+- A second Electron window with a separate authentication session for one-computer two-account testing.
+- Keyboard shortcuts, accessible forms/dialogs, live screen-reader announcements and optional speech feedback that prefers an installed female-sounding English Windows voice where available.
 
-## Not yet provisioned or verified
+## Still requires a one-time setting or real-device test
 
-- No Supabase production project has been connected or deployed for VicPro Phone.
-- No production SMTP sender or SMS provider has been configured.
-- The published preview installer was built before backend credentials were supplied, so it shows the service-configuration screen and cannot create working accounts.
-- TURN relay service is not provisioned. Direct WebRTC may fail on restrictive NATs/firewalls.
-- PSTN/mobile/landline calling is not implemented; app-to-app calling requires both participants to have VicPro Phone accounts.
-- End-to-end encryption for messages has not been implemented or independently reviewed.
-- Narrator and NVDA testing has not been performed on a real Windows install.
-- The installer is not code-signed and may trigger Windows SmartScreen warnings.
+- Enable **Anonymous Sign-Ins** in the Supabase Dashboard for the temporary guest and second-window test account. The app will show an explanatory error if this is disabled.
+- The Supabase default email sender is a testing sender, not public production email delivery. Broad public email OTP delivery needs a custom SMTP provider.
+- Phone OTP needs an SMS provider; none is configured because the free release must not incur carrier charges.
+- The app has not yet been tested by the owner with actual Narrator, NVDA or JAWS.
+- Audio/video calls have not been verified on multiple external networks. The app currently uses STUN only; no TURN relay is provisioned.
+- Ordinary mobile/landline/PSTN calling is not implemented. A phone number can be used as a VicPro contact identifier when stored on an account, but this client does not place carrier calls or query whether a carrier number is out of service.
+- Group calls and screen sharing are future features. The current calling implementation is one-to-one.
+- The installer is unsigned and may trigger Windows SmartScreen.
+
+## Security and reliability limits
+
+The database uses row-level security and restricted private helper functions. The current security advisor check reports no security findings. This does not replace end-to-end encryption or an independent security review.
+
+Messages are not end-to-end encrypted. Direct WebRTC connectivity may fail behind restrictive NATs/firewalls without TURN. The app is a test preview, not a public secure messenger or a completed global telephony service.
+
+## Zero-cost policy
+
+The current Supabase project quote is $0/month on the Free plan. No paid SMTP, SMS, TURN, or telephone-carrier service has been configured. Free-plan quotas and availability limits still apply. Do not add paid providers, upgrade plans or incur charges without the owner's explicit approval.
 
 ## Release rule
 
-Do not describe VicPro Phone as safe for public use or as a completed global phone service until the missing service provisioning, provider configuration, TURN, encryption/security work, accessibility testing, abuse controls, privacy/legal documentation and end-to-end QA have passed. See `docs/SETUP.md` and `docs/ACCESSIBILITY.md`.
+Do not describe VicPro Phone as production-ready or fully accessible until the remaining auth configuration, TURN/network, end-to-end encryption, abuse-prevention, privacy/legal, backups/monitoring, real-device accessibility and end-to-end QA work has passed.
