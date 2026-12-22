@@ -11,6 +11,7 @@ create table if not exists public.profiles (
  email text unique,
  phone text unique,
  avatar_url text,
+ vicpro_id text unique,
  created_at timestamptz not null default now()
 );
 
@@ -72,7 +73,7 @@ $$;
 -- Private exact-match directory lookup. Only the matching contact identifier
 -- is returned; callers cannot list or wildcard-search the profile table.
 create or replace function private.find_vicpro_contact(contact_value text)
-returns table(id uuid,display_name text,email text,phone text)
+returns table(id uuid,display_name text,email text,phone text,vicpro_id text)
 language sql stable security definer
 set search_path=''
 as $$
@@ -80,12 +81,13 @@ as $$
   p.id,
   p.display_name,
   case when lower(p.email)=lower(btrim(contact_value)) then p.email else null end,
-  case when p.phone=btrim(contact_value) then p.phone else null end
+  case when p.phone=btrim(contact_value) then p.phone else null end,
+  p.vicpro_id
  from public.profiles p
  where auth.uid() is not null
    and length(btrim(contact_value)) between 3 and 320
    and p.id <> (select auth.uid())
-   and (lower(p.email)=lower(btrim(contact_value)) or p.phone=btrim(contact_value))
+   and (lower(p.email)=lower(btrim(contact_value)) or p.phone=btrim(contact_value) or lower(p.vicpro_id)=lower(btrim(contact_value)))
  limit 1;
 $$;
 
@@ -133,7 +135,7 @@ $$;
 
 -- Public RPC wrappers are SECURITY INVOKER and authenticate at the database boundary.
 create or replace function public.find_vicpro_contact(contact_value text)
-returns table(id uuid,display_name text,email text,phone text)
+returns table(id uuid,display_name text,email text,phone text,vicpro_id text)
 language sql stable security invoker
 set search_path=''
 as $$ select * from private.find_vicpro_contact(contact_value); $$;
@@ -265,6 +267,258 @@ begin
  end if;
  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='call_signals') then
   alter publication supabase_realtime add table public.call_signals;
+ end if;
+end;
+$$;
+
+
+-- Human-readable public IDs (for example Victor005), separate from UUIDs.
+create sequence if not exists private.vicpro_public_id_seq start with 5;
+
+create or replace function private.assign_vicpro_public_id()
+returns trigger
+language plpgsql
+security definer
+set search_path=''
+as $$
+begin
+  if new.vicpro_id is null or btrim(new.vicpro_id) = '' then
+    new.vicpro_id := 'Victor' || lpad(nextval('private.vicpro_public_id_seq')::text, 3, '0');
+  end if;
+  return new;
+end;
+$$;
+
+update public.profiles
+set vicpro_id = 'Victor' || lpad(nextval('private.vicpro_public_id_seq')::text, 3, '0')
+where vicpro_id is null;
+
+drop trigger if exists assign_vicpro_public_id_trigger on public.profiles;
+create trigger assign_vicpro_public_id_trigger
+before insert on public.profiles
+for each row execute function private.assign_vicpro_public_id();
+revoke all on function private.assign_vicpro_public_id() from public, anon, authenticated;
+
+-- Create a profile automatically when an Auth user is registered.
+create or replace function private.create_vicpro_profile_for_auth_user()
+returns trigger
+language plpgsql
+security definer
+set search_path=''
+as $$
+begin
+  insert into public.profiles(id,display_name,email,phone)
+  values (
+    new.id,
+    coalesce(nullif(new.raw_user_meta_data->>'display_name',''), split_part(coalesce(new.email,new.phone,'VicPro user'),'@',1)),
+    new.email,
+    new.phone
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created_vicpro_profile on auth.users;
+create trigger on_auth_user_created_vicpro_profile
+after insert on auth.users
+for each row execute function private.create_vicpro_profile_for_auth_user();
+revoke all on function private.create_vicpro_profile_for_auth_user() from public, anon, authenticated;
+
+-- One private conversation per person for notes and messages to themselves.
+create or replace function private.get_or_create_self_conversation()
+returns uuid
+language plpgsql
+security definer
+set search_path=''
+as $$
+declare
+  current_user_id uuid;
+  found_id uuid;
+begin
+  current_user_id := auth.uid();
+  if current_user_id is null then
+    raise exception 'Sign in before opening your personal chat';
+  end if;
+
+  select c.id into found_id
+  from public.conversations c
+  join public.conversation_members m on m.conversation_id=c.id
+  where c.created_by=current_user_id
+    and c.title='Notes to myself'
+    and c.is_group=false
+    and m.user_id=current_user_id
+    and (select count(*) from public.conversation_members x where x.conversation_id=c.id)=1
+  limit 1;
+
+  if found_id is not null then return found_id; end if;
+
+  insert into public.conversations(title,created_by,is_group)
+  values('Notes to myself',current_user_id,false)
+  returning id into found_id;
+
+  insert into public.conversation_members(conversation_id,user_id)
+  values(found_id,current_user_id);
+
+  return found_id;
+end;
+$$;
+
+create or replace function public.get_or_create_self_conversation()
+returns uuid
+language sql volatile security invoker
+set search_path=''
+as $$ select private.get_or_create_self_conversation(); $$;
+
+revoke all on function private.get_or_create_self_conversation() from public, anon;
+grant execute on function private.get_or_create_self_conversation() to authenticated;
+revoke all on function public.get_or_create_self_conversation() from public, anon;
+grant execute on function public.get_or_create_self_conversation() to authenticated;
+
+-- Private attachment metadata; files themselves are held in a private Storage bucket.
+create table if not exists public.message_attachments (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null unique references public.messages(id) on delete cascade,
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  uploaded_by uuid not null references auth.users(id) on delete cascade,
+  bucket_id text not null default 'message-attachments',
+  object_path text not null unique,
+  file_name text not null,
+  mime_type text not null,
+  file_size bigint not null check (file_size > 0 and file_size <= 26214400),
+  created_at timestamptz not null default now()
+);
+create index if not exists message_attachments_conversation_idx on public.message_attachments(conversation_id,created_at);
+create index if not exists message_attachments_uploaded_by_idx on public.message_attachments(uploaded_by);
+alter table public.message_attachments enable row level security;
+
+drop policy if exists "members view message attachments" on public.message_attachments;
+create policy "members view message attachments" on public.message_attachments
+ for select to authenticated using (private.is_conversation_member(conversation_id));
+drop policy if exists "members attach files" on public.message_attachments;
+create policy "members attach files" on public.message_attachments
+ for insert to authenticated with check (
+   uploaded_by=(select auth.uid())
+   and private.is_conversation_member(conversation_id)
+   and exists(select 1 from public.messages m where m.id=message_id and m.conversation_id=message_attachments.conversation_id and m.sender_id=(select auth.uid()))
+ );
+drop policy if exists "owners remove own message attachments" on public.message_attachments;
+create policy "owners remove own message attachments" on public.message_attachments
+ for delete to authenticated using (uploaded_by=(select auth.uid()));
+grant select,insert,delete on public.message_attachments to authenticated;
+revoke all on public.message_attachments from public,anon;
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values (
+ 'message-attachments',
+ 'message-attachments',
+ false,
+ 26214400,
+ array[
+ 'application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+ 'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+ 'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+ 'text/plain','text/csv','application/rtf',
+ 'image/jpeg','image/png','image/gif','image/webp','image/heic',
+ 'audio/mpeg','audio/wav','audio/ogg','audio/mp4',
+ 'video/mp4','video/webm','application/zip'
+ ]::text[]
+)
+on conflict(id) do update set public=false,file_size_limit=26214400,allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists "message authors upload their VicPro attachments" on storage.objects;
+drop policy if exists "conversation members upload VicPro attachments" on storage.objects;
+create policy "message authors upload their VicPro attachments" on storage.objects
+ for insert to authenticated
+ with check (
+  bucket_id='message-attachments'
+  and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and exists (
+   select 1 from public.messages m
+   where m.id=((storage.foldername(name))[2])::uuid
+     and m.conversation_id=((storage.foldername(name))[1])::uuid
+     and m.sender_id=(select auth.uid())
+  )
+ );
+
+drop policy if exists "conversation members read VicPro attachments" on storage.objects;
+create policy "conversation members read VicPro attachments" on storage.objects
+ for select to authenticated
+ using (
+  bucket_id='message-attachments'
+  and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and private.is_conversation_member(((storage.foldername(name))[1])::uuid)
+ );
+
+drop policy if exists "authors delete their own VicPro attachments" on storage.objects;
+drop policy if exists "conversation members delete VicPro attachments" on storage.objects;
+create policy "authors delete their own VicPro attachments" on storage.objects
+ for delete to authenticated
+ using (
+  bucket_id='message-attachments'
+  and exists (
+   select 1 from public.message_attachments a
+   where a.object_path=storage.objects.name
+     and a.uploaded_by=(select auth.uid())
+  )
+ );
+
+-- Heartbeat data is writable only by its owner. Availability is queried through a
+-- narrow RPC, not by granting the whole presence table to other users.
+create table if not exists public.user_presence (
+ user_id uuid primary key references auth.users(id) on delete cascade,
+ last_seen_at timestamptz not null default now()
+);
+create index if not exists user_presence_last_seen_idx on public.user_presence(last_seen_at);
+alter table public.user_presence enable row level security;
+
+drop policy if exists "users update own presence" on public.user_presence;
+create policy "users update own presence" on public.user_presence
+ for insert to authenticated with check (user_id=(select auth.uid()));
+drop policy if exists "users refresh own presence" on public.user_presence;
+create policy "users refresh own presence" on public.user_presence
+ for update to authenticated using (user_id=(select auth.uid())) with check (user_id=(select auth.uid()));
+grant insert,update on public.user_presence to authenticated;
+revoke all on public.user_presence from public,anon;
+revoke select on public.user_presence from authenticated;
+
+create or replace function private.is_user_reachable(target_user_id uuid)
+returns boolean
+language sql stable security definer
+set search_path=''
+as $$
+ select auth.uid() is not null
+    and target_user_id is not null
+    and target_user_id <> (select auth.uid())
+    and exists (
+      select 1 from public.user_presence p
+      where p.user_id=target_user_id
+        and p.last_seen_at > now() - interval '60 seconds'
+    );
+$$;
+
+create or replace function public.is_user_reachable(target_user_id uuid)
+returns boolean
+language sql stable security invoker
+set search_path=''
+as $$ select private.is_user_reachable(target_user_id); $$;
+
+revoke all on function private.is_user_reachable(uuid) from public,anon;
+grant execute on function private.is_user_reachable(uuid) to authenticated;
+revoke all on function public.is_user_reachable(uuid) from public,anon;
+grant execute on function public.is_user_reachable(uuid) to authenticated;
+
+create index if not exists call_signals_caller_id_idx on public.call_signals(caller_id);
+create index if not exists call_signals_conversation_id_idx on public.call_signals(conversation_id);
+create index if not exists conversation_members_user_id_idx on public.conversation_members(user_id);
+create index if not exists conversations_created_by_idx on public.conversations(created_by);
+create index if not exists messages_sender_id_idx on public.messages(sender_id);
+
+do $$
+begin
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='conversation_members') then
+  alter publication supabase_realtime add table public.conversation_members;
  end if;
 end;
 $$;
