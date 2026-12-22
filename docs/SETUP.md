@@ -8,7 +8,7 @@ The Windows app is configured at build time with the project's **public** Supaba
 
 ## Installing and reopening the Windows app
 
-The corrected Windows installer is a **one-click, current-user installation** (preview version 0.1.2). It uses the current stable electron-builder 26.18.1 NSIS packaging engine. It does not offer an all-users/admin installation choice and installs under the signed-in Windows account. The installer itself creates the Desktop shortcut and Start Menu shortcut before it tries to launch the app; shortcut creation no longer depends on the app starting successfully. The build pipeline installs the generated setup file on a Windows runner, checks both shortcut targets, launches the app from the Desktop shortcut, runs the installer again while the app is still open, verifies that the installer closes the running app and completes, checks that both shortcuts are recreated, and launches the app again.
+The updated Windows installer is an **assisted, current-user installation wizard** (preview version 0.1.3). It uses the current stable electron-builder 26.18.1 NSIS packaging engine. It does not offer an all-users/admin installation choice and installs under the signed-in Windows account. The wizard shows the installation steps and a Finish page, then is configured to open VicPro Phone automatically. The installer itself creates the Desktop shortcut and Start Menu shortcut before it tries to launch the app; shortcut creation no longer depends on the app starting successfully. The Windows build test now checks automatic opening after a clean install, verifies both shortcuts, installs again while the app is running, checks that the old app process closes and the updated app opens automatically, and finally checks manual reopening from the Desktop shortcut.
 
 Install once. After setup finishes, open **VicPro Phone** from the Desktop icon or press the Windows key and type **VicPro Phone**. Do not run the setup file again just to reopen the app. A newer installer keeps the same application ID and updates the existing per-user installation. The installer preserves the local app-data folder when uninstalling.
 
@@ -16,17 +16,23 @@ The app's local session and settings are stored in Electron's persistent Windows
 
 **Windows SmartScreen notice:** this preview installer is not code-signed. Windows may show “Windows protected your PC” or “Unknown publisher” and require **More info → Run anyway**. This is the result of missing publisher signing/reputation, not a separate VicPro error. A self-signed certificate does not remove the warning. A trusted code-signing service or Microsoft Store distribution is required to improve publisher verification; neither has been purchased or enabled. Only run an installer obtained from the official VicPro release and verify its SHA-256 checksum when one is provided.
 
+## Browser app
+
+The browser build is deployed through the GitHub Pages workflow. First set the repository's **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. Then run the **Deploy VicPro Phone web app** workflow in the repository's Actions tab. After a successful run, open `https://victorbett225-ai.github.io/victorkiplagat937-art-Vicpro-Phone/`. The browser and Windows clients use the same Supabase project and account data. The exact browser redirect address above must be in Supabase Auth's Redirect URLs allow-list. See `docs/WEB_APP.md` for browser permissions and two-account testing.
+
 ## First sign-in and one-computer testing
 
 The supported permanent sign-in in this free preview is **email verification**. The app requests a Supabase email OTP and accepts a six-to-eight digit code. For the most reliable code experience, configure both email templates as described below. The email link fallback uses the registered `vicpro://auth/callback` desktop protocol.
 
 The app also supports a temporary guest account for testing. The second test-account window uses its own persistent Electron session and signs in anonymously, then opens a direct conversation with the main account. Anonymous Sign-Ins must be enabled once in Supabase; the app cannot override that project-level Auth setting.
 
-The Windows desktop build registers the `vicpro://auth/callback` protocol for email verification links. Add this exact value to **Authentication → URL Configuration → Redirect URLs** in Supabase:
+The Windows desktop build registers the `vicpro://auth/callback` protocol for email verification links. The browser build returns to the GitHub Pages website. Add both exact values to **Authentication → URL Configuration → Redirect URLs** in Supabase:
 
 `vicpro://auth/callback`
 
-Without this allow-list entry, Supabase may use the project Site URL fallback (often a local development URL such as localhost), which cannot return a session to the installed Windows app. A confirmation link is single-use; do not click the same email link more than once. For the most reliable experience with email security scanners, the Confirm signup and Magic link email templates can use `{{ .Token }}` to send a one-time code instead of `{{ .ConfirmationURL }}`; VicPro Phone accepts that code in its verification field.
+`https://victorbett225-ai.github.io/victorkiplagat937-art-Vicpro-Phone/`
+
+Without the relevant allow-list entry, Supabase may use the project Site URL fallback (often a local development URL such as localhost), which cannot return a session to the installed Windows app. A confirmation link is single-use; do not click the same email link more than once. For the most reliable experience with email security scanners, the Confirm signup and Magic link email templates can use `{{ .Token }}` to send a one-time code instead of `{{ .ConfirmationURL }}`; VicPro Phone accepts that code in its verification field.
 
 For code-only sign-in, open **Authentication → Email Templates** and edit both **Confirm signup** and **Magic Link**. Use `{{ .Token }}` instead of `{{ .ConfirmationURL }}`. Example body:
 
