@@ -1,7 +1,36 @@
 import { app, BrowserWindow, shell, Menu, ipcMain } from 'electron';
 import path from 'node:path';
 
+const AUTH_PROTOCOL = 'vicpro';
+let mainWindow: BrowserWindow | null = null;
 let testAccountWindow: BrowserWindow | null = null;
+const pendingAuthCallbacks: string[] = [];
+
+function isVicProAuthUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'vicpro:' && parsed.hostname === 'auth' && parsed.pathname === '/callback';
+  } catch {
+    return false;
+  }
+}
+
+function deliverAuthCallback(value: string) {
+  if (!isVicProAuthUrl(value)) return;
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.send('vicpro:auth-callback', value);
+  } else {
+    pendingAuthCallbacks.push(value);
+    mainWindow?.focus();
+  }
+}
+
+function flushAuthCallbacks(win: BrowserWindow) {
+  if (win.isDestroyed() || win.webContents.isLoading()) return;
+  while (pendingAuthCallbacks.length) {
+    win.webContents.send('vicpro:auth-callback', pendingAuthCallbacks.shift());
+  }
+}
 
 function configureExternalLinks(win: BrowserWindow) {
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -25,6 +54,9 @@ function createWindow() {
       sandbox: true
     }
   });
+  mainWindow = win;
+  win.webContents.on('did-finish-load', () => flushAuthCallbacks(win));
+  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
   if (app.isPackaged) win.loadFile(path.join(__dirname, '../dist/index.html'));
   else win.loadURL('http://127.0.0.1:5173');
   configureExternalLinks(win);
@@ -43,54 +75,80 @@ function createAppMenu() {
     ] },
     { label: 'Help', submenu: [
       { label: 'Accessibility guide', click: () => shell.openExternal('https://github.com/victorbett225-ai/victorkiplagat937-art-Vicpro-Phone/blob/main/docs/ACCESSIBILITY.md') },
+      { label: 'One-computer test guide', click: () => shell.openExternal('https://github.com/victorbett225-ai/victorkiplagat937-art-Vicpro-Phone/blob/main/docs/ONE_COMPUTER_TEST.md') },
       { label: 'Project on GitHub', click: () => shell.openExternal('https://github.com/victorbett225-ai/victorkiplagat937-art-Vicpro-Phone') }
     ] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-ipcMain.handle('vicpro:open-test-account', async (_event, targetId: unknown) => {
-  if (typeof targetId !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{2,31}$/.test(targetId)) {
-    throw new Error('A valid public VicPro ID is required to open the test account.');
-  }
-  if (testAccountWindow && !testAccountWindow.isDestroyed()) {
-    testAccountWindow.focus();
-    return { opened: true, reused: true };
-  }
-  testAccountWindow = new BrowserWindow({
-    width: 1120,
-    height: 820,
-    minWidth: 850,
-    minHeight: 650,
-    title: 'VicPro Phone — Second Test Account',
-    backgroundColor: '#0b1020',
-    webPreferences: {
-      partition: 'persist:vicpro-phone-test-account',
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
+
+  const startupAuthUrl = process.argv.find(arg => isVicProAuthUrl(arg));
+  if (startupAuthUrl) pendingAuthCallbacks.push(startupAuthUrl);
+
+  app.on('second-instance', (_event, commandLine) => {
+    const authUrl = commandLine.find(arg => isVicProAuthUrl(arg));
+    if (authUrl) deliverAuthCallback(authUrl);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
     }
   });
-  configureExternalLinks(testAccountWindow);
-  testAccountWindow.on('closed', () => { testAccountWindow = null; });
-  if (app.isPackaged) {
-    await testAccountWindow.loadFile(path.join(__dirname, '../dist/index.html'), {
-      query: { testAccount: '1', target: targetId }
-    });
-  } else {
-    await testAccountWindow.loadURL('http://127.0.0.1:5173/?testAccount=1&target=' + encodeURIComponent(targetId));
-  }
-  return { opened: true, reused: false };
-});
 
-app.whenReady().then(() => {
-  createAppMenu();
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    deliverAuthCallback(url);
   });
-});
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+
+  ipcMain.handle('vicpro:open-test-account', async (_event, targetId: unknown) => {
+    if (typeof targetId !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{2,31}$/.test(targetId)) {
+      throw new Error('A valid public VicPro ID is required to open the test account.');
+    }
+    if (testAccountWindow && !testAccountWindow.isDestroyed()) {
+      testAccountWindow.focus();
+      return { opened: true, reused: true };
+    }
+    testAccountWindow = new BrowserWindow({
+      width: 1120,
+      height: 820,
+      minWidth: 850,
+      minHeight: 650,
+      title: 'VicPro Phone — Second Test Account',
+      backgroundColor: '#0b1020',
+      webPreferences: {
+        partition: 'persist:vicpro-phone-test-account',
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true
+      }
+    });
+    configureExternalLinks(testAccountWindow);
+    testAccountWindow.on('closed', () => { testAccountWindow = null; });
+    if (app.isPackaged) {
+      await testAccountWindow.loadFile(path.join(__dirname, '../dist/index.html'), {
+        query: { testAccount: '1', target: targetId }
+      });
+    } else {
+      await testAccountWindow.loadURL('http://127.0.0.1:5173/?testAccount=1&target=' + encodeURIComponent(targetId));
+    }
+    return { opened: true, reused: false };
+  });
+
+  app.whenReady().then(() => {
+    createAppMenu();
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
