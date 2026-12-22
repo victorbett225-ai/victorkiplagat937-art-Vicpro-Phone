@@ -215,6 +215,8 @@ if (!hasSingleInstanceLock) {
     deliverAuthCallback(url);
   });
 
+  ipcMain.on('vicpro:show-window', () => showMainWindow());
+
   ipcMain.handle('vicpro:open-external-auth', async (_event, rawUrl: unknown) => {
     if (typeof rawUrl !== 'string') throw new Error('A valid sign-in address is required.');
     const authUrl = new URL(rawUrl);
