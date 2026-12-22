@@ -165,14 +165,27 @@ $appExecutable = Join-Path $installDirectory "VicPro Phone.exe"
 if (-not (Test-Path $appExecutable)) {
   throw "Installed VicPro Phone executable was not found: $appExecutable"
 }
-if ($entry.DisplayVersion -ne "0.1.3") {
-  throw "Windows registered version '$($entry.DisplayVersion)' instead of 0.1.3."
+if ($entry.DisplayVersion -ne "0.1.4") {
+  throw "Windows registered version '$($entry.DisplayVersion)' instead of 0.1.4."
 }
 Assert-VicProShortcuts -ExecutablePath $appExecutable
 Stop-TestApp -ProcessId $firstLaunch.Id
 Wait-ForInstallerExit -InstallerProcess $install -Purpose "Fresh installer"
 
-Write-Host "PHASE 2: leave VicPro Phone running and reinstall over it."
+Write-Host "PHASE 2: remove both shortcuts and verify app startup repairs them."
+$desktopDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
+$desktopShortcut = Join-Path $desktopDirectory "VicPro Phone.lnk"
+$startMenuDirectory = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\VicPro Phone"
+$startMenuShortcut = Join-Path $startMenuDirectory "VicPro Phone.lnk"
+Remove-Item -LiteralPath $desktopShortcut -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $startMenuShortcut -Force -ErrorAction SilentlyContinue
+$repairLaunch = Start-Process -FilePath $appExecutable -WorkingDirectory $installDirectory -PassThru
+$repairWindow = Wait-ForVicProWindow -Purpose "Direct app launch after shortcuts were removed"
+Start-Sleep -Seconds 1
+Assert-VicProShortcuts -ExecutablePath $appExecutable
+Stop-TestApp -ProcessId $repairWindow.Id
+
+Write-Host "PHASE 3: leave VicPro Phone running and reinstall over it."
 $oldProcessId = (Start-And-CheckVicProWindow -WorkingDirectory $installDirectory).Id
 $upgrade = Start-Process -FilePath $installer.FullName -ArgumentList "/S" -PassThru
 
@@ -193,15 +206,15 @@ $appExecutableAfterUpdate = if ($installDirectoryAfterUpdate) { Join-Path $insta
 if (-not $appExecutableAfterUpdate -or -not (Test-Path $appExecutableAfterUpdate)) {
   throw "VicPro Phone executable is missing after reinstall."
 }
-if ($entry.DisplayVersion -ne "0.1.3") {
-  throw "Windows registered version '$($entry.DisplayVersion)' after update instead of 0.1.3."
+if ($entry.DisplayVersion -ne "0.1.4") {
+  throw "Windows registered version '$($entry.DisplayVersion)' after update instead of 0.1.4."
 }
 Assert-VicProShortcuts -ExecutablePath $appExecutableAfterUpdate
 Stop-TestApp -ProcessId $updatedLaunch.Id
 Wait-ForInstallerExit -InstallerProcess $upgrade -Purpose "Installer update"
 
-Write-Host "PHASE 3: verify the Desktop shortcut opens VicPro Phone again."
+Write-Host "PHASE 4: verify the Desktop shortcut opens VicPro Phone again."
 $manualLaunch = Start-And-CheckVicProWindow -WorkingDirectory $installDirectoryAfterUpdate
 Stop-TestApp -ProcessId $manualLaunch.Id
 
-Write-Host "PASS: clean install, automatic first launch, Desktop and Start Menu shortcuts, update while open, old-process shutdown, automatic relaunch after update, and manual relaunch from the Desktop shortcut."
+Write-Host "PASS: clean install, automatic first launch, Desktop and Start Menu shortcuts, shortcut self-repair after deletion, update while open, old-process shutdown, automatic relaunch after update, and manual relaunch from the Desktop shortcut."
