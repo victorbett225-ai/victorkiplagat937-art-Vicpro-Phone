@@ -14,5 +14,6 @@ interface Window {
     platform: string;
     version: string;
     openTestAccount?: (publicId: string) => Promise<{ opened: boolean; reused: boolean }>;
+    onAuthCallback?: (callback: (url: string) => void) => () => void;
   };
 }
