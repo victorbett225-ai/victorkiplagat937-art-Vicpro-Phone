@@ -1,5 +1,8 @@
 $ErrorActionPreference = "Stop"
 
+$packageJsonPath = Join-Path $PSScriptRoot "..\..\package.json"
+$expectedVersion = (Get-Content -Path $packageJsonPath -Raw | ConvertFrom-Json).version
+
 $releaseDirectory = Join-Path $PSScriptRoot "..\..\release"
 $installer = Get-ChildItem -Path $releaseDirectory -Filter "VicPro-Phone-Setup-*.exe" |
   Sort-Object LastWriteTime -Descending |
@@ -165,8 +168,8 @@ $appExecutable = Join-Path $installDirectory "VicPro Phone.exe"
 if (-not (Test-Path $appExecutable)) {
   throw "Installed VicPro Phone executable was not found: $appExecutable"
 }
-if ($entry.DisplayVersion -ne "0.1.4") {
-  throw "Windows registered version '$($entry.DisplayVersion)' instead of 0.1.4."
+if ($entry.DisplayVersion -ne $expectedVersion) {
+  throw "Windows registered version '$($entry.DisplayVersion)' instead of $expectedVersion."
 }
 Assert-VicProShortcuts -ExecutablePath $appExecutable
 Stop-TestApp -ProcessId $firstLaunch.Id
@@ -206,8 +209,8 @@ $appExecutableAfterUpdate = if ($installDirectoryAfterUpdate) { Join-Path $insta
 if (-not $appExecutableAfterUpdate -or -not (Test-Path $appExecutableAfterUpdate)) {
   throw "VicPro Phone executable is missing after reinstall."
 }
-if ($entry.DisplayVersion -ne "0.1.4") {
-  throw "Windows registered version '$($entry.DisplayVersion)' after update instead of 0.1.4."
+if ($entry.DisplayVersion -ne $expectedVersion) {
+  throw "Windows registered version '$($entry.DisplayVersion)' after update instead of $expectedVersion."
 }
 Assert-VicProShortcuts -ExecutablePath $appExecutableAfterUpdate
 Stop-TestApp -ProcessId $updatedLaunch.Id

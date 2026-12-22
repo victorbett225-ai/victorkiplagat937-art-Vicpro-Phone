@@ -26,7 +26,7 @@ Shortcuts are active when focus is not inside a text input or message field. Pre
 | V twice quickly | Start a video call |
 | E | End the active call |
 | M | Mute/unmute microphone during a call |
-| C | Turn camera on/off during a video call |
+| C | Turn camera off/on during an active video call |
 | Shift+M | Open Messages and focus the message field |
 | A | Open add-participant information during a call; otherwise open contacts |
 | S | Start or stop screen sharing during a video call |
@@ -36,7 +36,7 @@ The voice shortcut uses a short double-press window: one V starts voice calling,
 
 ## Messages, attachments and emoji
 
-Use the Contacts area to search by exact email address, phone number or VicPro ID. Save a discovered VicPro account to your saved contacts. Open its Message action to open the conversation; V once starts a voice call and V twice quickly starts a video call. An email address must already belong to a VicPro account to be called.
+Use the Contacts area to search by exact email address, phone number or VicPro ID. Save a discovered VicPro account to your saved contacts. You can also save a personal contact by name and email address or international phone number before that person joins VicPro. The Find on VicPro action checks whether that address has since registered. An email address by itself is not a phone number or a VicPro account: the other person must join VicPro before VicPro messages and internet calls can work. The optional Google Contacts import requests read-only access to names, email addresses and phone numbers from the Google People API; it does not read Gmail inbox messages.
 
 In a conversation, the message field is followed by Attach, Emoji and Send controls. Tab from the message field moves to Attach; Enter opens the attachment choices. Select Documents, Images, Audio and video, All supported files, or Share a contact card. File choices open the Windows file picker. After selecting a file, focus returns to Attach so Tab can move to Emoji.
 
