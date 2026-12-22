@@ -55,7 +55,10 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "shortcutName": "VicPro Phone",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
     }
   }
 }
