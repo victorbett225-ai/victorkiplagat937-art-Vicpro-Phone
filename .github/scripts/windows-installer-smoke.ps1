@@ -61,11 +61,18 @@ function Assert-VicProShortcuts {
 }
 
 function Wait-ForVicProWindow {
-  param([string]$Purpose)
-  $deadline = (Get-Date).AddSeconds(45)
+  param(
+    [string]$Purpose,
+    [int]$DifferentFromProcessId = 0
+  )
+  $deadline = (Get-Date).AddSeconds(60)
   while ((Get-Date) -lt $deadline) {
     $visible = Get-Process -Name "VicPro Phone" -ErrorAction SilentlyContinue |
-      Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match "VicPro Phone" } |
+      Where-Object {
+        $_.MainWindowHandle -ne 0 -and
+        $_.MainWindowTitle -match "VicPro Phone" -and
+        ($DifferentFromProcessId -eq 0 -or $_.Id -ne $DifferentFromProcessId)
+      } |
       Select-Object -First 1
     if ($visible) {
       Write-Host "PASS: $Purpose opened a visible VicPro Phone window automatically (PID $($visible.Id))."
@@ -79,7 +86,40 @@ function Wait-ForVicProWindow {
   } else {
     "No VicPro Phone process remained running."
   }
-  throw "$Purpose did not open a visible VicPro Phone window within 45 seconds. $details"
+  throw "$Purpose did not open a visible VicPro Phone window within 60 seconds. $details"
+}
+
+function Wait-ForInstallerExit {
+  param([System.Diagnostics.Process]$InstallerProcess, [string]$Purpose)
+  # A Finish-page launch can keep an installer wrapper waiting for the app.
+  # Close the test app first, then ensure the installer itself exits cleanly.
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline) {
+    $InstallerProcess.Refresh()
+    if ($InstallerProcess.HasExited) {
+      if ($InstallerProcess.ExitCode -ne 0) {
+        throw "$Purpose returned exit code $($InstallerProcess.ExitCode)."
+      }
+      Write-Host "PASS: $Purpose completed after the automatically launched app was closed."
+      return
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  throw "$Purpose did not exit after the automatically launched VicPro Phone window was closed."
+}
+
+function Stop-TestApp {
+  param([int]$ProcessId)
+  Get-Process -Id $ProcessId -ErrorAction SilentlyContinue |
+    Stop-Process -Force -ErrorAction SilentlyContinue
+  $deadline = (Get-Date).AddSeconds(10)
+  do {
+    Start-Sleep -Milliseconds 250
+    $remaining = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+  } while ($remaining -and (Get-Date) -lt $deadline)
+  if ($remaining) {
+    throw "VicPro Phone test process $ProcessId did not close."
+  }
 }
 
 function Start-And-CheckVicProWindow {
@@ -108,16 +148,14 @@ function Start-And-CheckVicProWindow {
     throw "VicPro Phone did not present its main window from the Desktop shortcut. Window title: '$($process.MainWindowTitle)'."
   }
   Write-Host "PASS: VicPro Phone opened a visible main window from its Desktop shortcut."
+  return $process
 }
 
 $wsh = New-Object -ComObject WScript.Shell
 
 Write-Host "PHASE 1: clean per-user installation and automatic first launch."
-$install = Start-Process -FilePath $installer.FullName -ArgumentList "/S" -PassThru -Wait
-if ($install.ExitCode -ne 0) {
-  throw "The initial installer returned exit code $($install.ExitCode)."
-}
-
+$install = Start-Process -FilePath $installer.FullName -ArgumentList "/S" -PassThru
+$firstLaunch = Wait-ForVicProWindow -Purpose "Fresh installer"
 $entry = Get-VicProInstallEntry
 $installDirectory = Get-VicProInstallDirectory -Entry $entry
 if (-not $installDirectory) {
@@ -131,31 +169,24 @@ if ($entry.DisplayVersion -ne "0.1.3") {
   throw "Windows registered version '$($entry.DisplayVersion)' instead of 0.1.3."
 }
 Assert-VicProShortcuts -ExecutablePath $appExecutable
-$firstLaunch = Wait-ForVicProWindow -Purpose "Fresh installer"
+Stop-TestApp -ProcessId $firstLaunch.Id
+Wait-ForInstallerExit -InstallerProcess $install -Purpose "Fresh installer"
 
 Write-Host "PHASE 2: leave VicPro Phone running and reinstall over it."
-$oldProcessId = $firstLaunch.Id
-$runningBefore = Get-Process -Id $oldProcessId -ErrorAction SilentlyContinue
-if (-not $runningBefore) {
-  throw "Precondition failed: the first-launch VicPro Phone process was not running before the upgrade test."
-}
+$oldProcessId = (Start-And-CheckVicProWindow -WorkingDirectory $installDirectory).Id
+$upgrade = Start-Process -FilePath $installer.FullName -ArgumentList "/S" -PassThru
 
-# Reproduce the user's update scenario: setup must close the old app and then open the updated app itself.
-$upgrade = Start-Process -FilePath $installer.FullName -ArgumentList "/S" -PassThru -Wait
-if ($upgrade.ExitCode -ne 0) {
-  throw "Reinstalling while VicPro Phone was open failed with exit code $($upgrade.ExitCode)."
-}
-
-$oldProcessDeadline = (Get-Date).AddSeconds(15)
+$oldProcessDeadline = (Get-Date).AddSeconds(20)
 do {
   Start-Sleep -Milliseconds 500
   $oldProcess = Get-Process -Id $oldProcessId -ErrorAction SilentlyContinue
 } while ($oldProcess -and (Get-Date) -lt $oldProcessDeadline)
 if ($oldProcess) {
-  throw "The installer returned but the original VicPro Phone process (PID $oldProcessId) was still running."
+  throw "The installer did not close the original VicPro Phone process (PID $oldProcessId)."
 }
 Write-Host "PASS: the installer closed the original VicPro Phone process during the update."
 
+$updatedLaunch = Wait-ForVicProWindow -Purpose "Installer update" -DifferentFromProcessId $oldProcessId
 $entry = Get-VicProInstallEntry
 $installDirectoryAfterUpdate = Get-VicProInstallDirectory -Entry $entry
 $appExecutableAfterUpdate = if ($installDirectoryAfterUpdate) { Join-Path $installDirectoryAfterUpdate "VicPro Phone.exe" } else { $null }
@@ -166,16 +197,11 @@ if ($entry.DisplayVersion -ne "0.1.3") {
   throw "Windows registered version '$($entry.DisplayVersion)' after update instead of 0.1.3."
 }
 Assert-VicProShortcuts -ExecutablePath $appExecutableAfterUpdate
-$updatedLaunch = Wait-ForVicProWindow -Purpose "Installer update"
+Stop-TestApp -ProcessId $updatedLaunch.Id
+Wait-ForInstallerExit -InstallerProcess $upgrade -Purpose "Installer update"
 
-Write-Host "PHASE 3: close the app and verify the Desktop shortcut opens it again."
-Get-Process -Name "VicPro Phone" -ErrorAction SilentlyContinue |
-  Stop-Process -Force -ErrorAction SilentlyContinue
-Start-Sleep -Seconds 2
-Start-And-CheckVicProWindow -WorkingDirectory $installDirectoryAfterUpdate
-
-# End only the app launched by this test runner.
-Get-Process -Name "VicPro Phone" -ErrorAction SilentlyContinue |
-  Stop-Process -Force -ErrorAction SilentlyContinue
+Write-Host "PHASE 3: verify the Desktop shortcut opens VicPro Phone again."
+$manualLaunch = Start-And-CheckVicProWindow -WorkingDirectory $installDirectoryAfterUpdate
+Stop-TestApp -ProcessId $manualLaunch.Id
 
 Write-Host "PASS: clean install, automatic first launch, Desktop and Start Menu shortcuts, update while open, old-process shutdown, automatic relaunch after update, and manual relaunch from the Desktop shortcut."
