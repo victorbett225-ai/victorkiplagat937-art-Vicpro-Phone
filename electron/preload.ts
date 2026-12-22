@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('vicpro', {
   platform: process.platform,
-  version: '0.1.2',
+  version: '0.1.3',
   openTestAccount: (publicId: string) => ipcRenderer.invoke('vicpro:open-test-account', publicId),
   onAuthCallback: (callback: (url: string) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, url: string) => callback(url);
