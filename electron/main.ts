@@ -5,6 +5,7 @@ const AUTH_PROTOCOL = 'vicpro';
 let mainWindow: BrowserWindow | null = null;
 let testAccountWindow: BrowserWindow | null = null;
 const pendingAuthCallbacks: string[] = [];
+let authRendererReady = false;
 
 function isVicProAuthUrl(value: string): boolean {
   try {
@@ -17,16 +18,13 @@ function isVicProAuthUrl(value: string): boolean {
 
 function deliverAuthCallback(value: string) {
   if (!isVicProAuthUrl(value)) return;
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
-    mainWindow.webContents.send('vicpro:auth-callback', value);
-  } else {
-    pendingAuthCallbacks.push(value);
-    mainWindow?.focus();
-  }
+  pendingAuthCallbacks.push(value);
+  if (authRendererReady && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) flushAuthCallbacks(mainWindow);
+  mainWindow?.focus();
 }
 
 function flushAuthCallbacks(win: BrowserWindow) {
-  if (win.isDestroyed() || win.webContents.isLoading()) return;
+  if (win.isDestroyed() || win.webContents.isLoading() || !authRendererReady) return;
   while (pendingAuthCallbacks.length) {
     win.webContents.send('vicpro:auth-callback', pendingAuthCallbacks.shift());
   }
@@ -56,7 +54,7 @@ function createWindow() {
   });
   mainWindow = win;
   win.webContents.on('did-finish-load', () => flushAuthCallbacks(win));
-  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+  win.on('closed', () => { if (mainWindow === win) { mainWindow = null; authRendererReady = false; } });
   if (app.isPackaged) win.loadFile(path.join(__dirname, '../dist/index.html'));
   else win.loadURL('http://127.0.0.1:5173');
   configureExternalLinks(win);
@@ -87,6 +85,12 @@ if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
+  ipcMain.on('vicpro:auth-ready', (event) => {
+    if (mainWindow && event.sender.id === mainWindow.webContents.id) {
+      authRendererReady = true;
+      flushAuthCallbacks(mainWindow);
+    }
+  });
 
   const startupAuthUrl = process.argv.find(arg => isVicProAuthUrl(arg));
   if (startupAuthUrl) pendingAuthCallbacks.push(startupAuthUrl);
