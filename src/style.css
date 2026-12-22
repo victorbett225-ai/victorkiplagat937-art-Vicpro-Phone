@@ -12,4 +12,5 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .auth-card input:focus-visible,.searchbar input:focus-visible,.composer input:focus-visible{outline:2px solid #aebcff!important;outline-offset:2px!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(forced-colors:active){button,input,.searchbar,.composer,.auth-card,.setup-card{border:1px solid ButtonText!important}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid Highlight!important;outline-offset:3px!important}.nav.active,.chat-item.chosen,.primary,.send,.call-controls button{forced-color-adjust:auto;border:1px solid ButtonText!important}.sr-only{forced-color-adjust:none}}
-@media(min-width:1px){html{scroll-behavior:smooth}}
+
+@media(prefers-contrast:more){.nav,.chat-item,.searchbar,.composer{border:1px solid currentColor}.muted,.chat-preview small,.chat-time,.auth-card>small,.setup-card>small{color:#d6deef}}
