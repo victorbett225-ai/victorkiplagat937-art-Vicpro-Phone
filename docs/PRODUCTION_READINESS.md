@@ -1,6 +1,6 @@
 # VicPro Phone release readiness
 
-**Current status: connected Windows test preview, not production-ready.**
+**Current status: connected Windows test preview 0.1.2, not production-ready.**
 
 The VicPro Phone Supabase project is provisioned on the Free plan and the core database schema, RLS policies, public VicPro IDs, self-chat, attachments, online presence and call signalling are installed. The Windows x64 NSIS installer built successfully in GitHub Actions run 51056069437 from source commit 434b5e76426c11c795fa7fc57167c0d87b587ae5.
 
@@ -25,7 +25,8 @@ The VicPro Phone Supabase project is provisioned on the Free plan and the core d
 - Audio/video calls have not been verified on multiple external networks. The app currently uses STUN only; no TURN relay is provisioned.
 - Ordinary mobile/landline/PSTN calling is not implemented. A phone number can be used as a VicPro contact identifier when stored on an account, but this client does not place carrier calls or query whether a carrier number is out of service.
 - Group calls and screen sharing are future features. The current calling implementation is one-to-one.
-- The installer is unsigned and may trigger Windows SmartScreen.
+- The installer is unsigned and may trigger Windows SmartScreen; a trusted signing identity or Microsoft Store distribution is needed to improve publisher verification.
+- The Windows release pipeline now checks clean installation, Desktop and Start Menu links, launch from the Desktop shortcut, reinstall while the app is running, app shutdown, shortcut recreation and relaunch. This does not replace testing on the owner's own computer.
 
 ## Security and reliability limits
 
