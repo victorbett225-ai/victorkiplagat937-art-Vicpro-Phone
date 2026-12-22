@@ -15,6 +15,7 @@ The Windows desktop client uses Electron and Chromium. Electron documents that i
 - Message history exposed as a labelled live log.
 - Incoming-call and active-call dialogs with focus moved into the dialog, Tab/Shift+Tab focus containment, Escape handling, and focus restoration when the dialog closes.
 - Reduced-motion preferences and Windows forced-colors/high-contrast styling.
+- Native Windows View menu with keyboard-accessible zoom in, zoom out, reset zoom, and full-screen commands.
 - Email and phone inputs use appropriate input types and autocomplete hints.
 
 ## Required manual release checks
@@ -25,7 +26,7 @@ Before each public release, test on a real Windows 10 and Windows 11 machine:
 2. NVDA: repeat the full workflow using Tab, Shift+Tab, Enter, Space, arrow keys, and NVDA browse/focus modes.
 3. Complete registration, sign in, search for a contact, open a conversation, send and receive messages, answer/decline a call, mute/unmute, turn camera on/off, and end a call without using a mouse.
 4. Confirm focus enters and returns from call dialogs correctly and does not escape behind a modal call.
-5. Test Windows high contrast, 200% text scaling/zoom, and the reduced-motion setting.
+5. Test Windows high contrast, 200% text scaling/zoom, the View menu zoom commands, and the reduced-motion setting.
 6. Confirm that screen-reader announcements are useful and are not excessively repetitive.
 
 ## Accessibility release gate
