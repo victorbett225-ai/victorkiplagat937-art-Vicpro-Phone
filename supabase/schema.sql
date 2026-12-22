@@ -81,6 +81,18 @@ language sql stable security definer set search_path=public as $$
  limit 1;
 $$;
 
+create or replace function public.get_conversation_peer_profile(target_conversation_id uuid)
+returns table(id uuid,display_name text,email text,phone text,avatar_url text)
+language sql stable security definer set search_path=public as $
+ select p.id,p.display_name,p.email,p.phone,p.avatar_url
+ from public.profiles p
+ join public.conversation_members m on m.user_id=p.id
+ where m.conversation_id=target_conversation_id
+   and p.id <> auth.uid()
+   and public.is_conversation_member(target_conversation_id)
+ limit 1;
+$;
+
 create or replace function public.get_or_create_direct_conversation(other_user_id uuid)
 returns uuid language plpgsql security definer set search_path=public as $$
 declare found_id uuid;
@@ -184,9 +196,11 @@ create policy "conversation members clear call signals" on public.call_signals
 revoke all on function public.find_vicpro_contact(text) from public;
 revoke all on function public.is_conversation_member(uuid) from public;
 revoke all on function public.get_or_create_direct_conversation(uuid) from public;
+revoke all on function public.get_conversation_peer_profile(uuid) from public;
 grant execute on function public.find_vicpro_contact(text) to authenticated;
 grant execute on function public.is_conversation_member(uuid) to authenticated;
 grant execute on function public.get_or_create_direct_conversation(uuid) to authenticated;
+grant execute on function public.get_conversation_peer_profile(uuid) to authenticated;
 
 do $$
 begin
