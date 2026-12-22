@@ -1,6 +1,6 @@
 {
   "name": "vicpro-phone",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "VicPro Phone internet communications for Windows",
   "main": "dist-electron/main.js",
@@ -23,7 +23,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
+    "electron-builder": "26.18.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",
     "wait-on": "^8.0.1"
