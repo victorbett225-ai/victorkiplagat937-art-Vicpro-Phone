@@ -22,7 +22,7 @@ The browser build is deployed through the GitHub Pages workflow. First set the r
 
 ## First sign-in and one-computer testing
 
-The app supports **email address and password** account creation and sign-in. New accounts may still require email confirmation, depending on the Supabase Auth setting. The optional **Email code** tab accepts a six-to-eight digit one-time code. Password reset is available from the sign-in screen.
+The app supports **email address and password** account creation and sign-in. New accounts may still require email confirmation, depending on the Supabase Auth setting. The optional **Email code** tab accepts a six-to-eight digit one-time code.
 
 Google, Microsoft and Apple sign-in buttons are included. Each provider must first be configured in Supabase Auth; the buttons do not bypass provider credentials. In the Supabase Dashboard, open **Authentication → Sign In / Providers** and configure only providers you intend to offer:
 
@@ -44,7 +44,7 @@ The Windows desktop app uses the `vicpro://auth/callback` deep link. Its callbac
 
 Set the Supabase **Site URL** to the deployed website address, not localhost. If the desktop deep link or browser URL is not on the Redirect URLs allow-list, Supabase can fall back to a localhost address, which cannot reopen the installed desktop app. After changing the allow-list, request a fresh confirmation email; old confirmation links may still point to the wrong address.
 
-For users who prefer codes rather than links, open **Authentication → Email Templates** and edit **Confirm signup** and **Magic Link** to use `{{ .Token }}` instead of `{{ .ConfirmationURL }}`. Example body:
+For email/password sign-up, keep **Confirm signup** using `{{ .ConfirmationURL }}` so the user receives a clickable confirmation link that returns through `vicpro://auth/callback` on Windows or the GitHub Pages URL in a browser. For users who prefer a one-time code, open **Authentication → Email Templates** and edit **Magic Link** to use `{{ .Token }}` instead of `{{ .ConfirmationURL }}`. The Email code option uses that Magic Link template. Example code-email body:
 
 ```html
 <h2>VicPro Phone verification code</h2>
