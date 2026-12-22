@@ -1,46 +1,58 @@
-# Connect VicPro Phone to its online service
+# VicPro Phone: online service and release setup
 
-The repository contains the Windows desktop client. For real accounts and cross-device messaging/calling, connect it to a Supabase project. This setup is required before the app can be used by multiple people.
+The Windows client requires a hosted backend. The repository contains the application code and database migration, but **no VicPro Phone production database has been provisioned or connected yet**. The client build produced by GitHub before the backend is connected will show a service-configuration screen and cannot create working accounts.
 
-## 1. Create the service project
-1. Create a project at https://supabase.com/.
-2. In the project dashboard, open **SQL Editor** and run all of `supabase/schema.sql`.
-3. In **Project Settings → API**, copy the Project URL and the public anon/publishable key.
+## Hosted backend
 
-## 2. Configure authentication
-1. In **Authentication → Providers**, enable Email.
-2. Enable Phone only after configuring an SMS provider supported by Supabase Auth. SMS provider charges and country coverage (including Kenya) depend on your provider.
-3. Configure email OTP delivery and phone OTP templates/rate limits.
-4. For production, configure allowed redirect URLs and abuse protection.
+Use a Supabase project owned by the VicPro Phone project owner. The Supabase connection in ChatGPT can be used to provision the database and authentication configuration after the owner connects it.
 
-## 3. Configure the desktop build
-Create a file named `.env` in the project root:
+Run the latest `supabase/schema.sql` in the Supabase SQL editor. It creates:
+- Profiles with row-level security (users can read their own profile).
+- Exact-match contact lookup through a narrowly scoped RPC.
+- Conversations, membership and message tables with membership-based row-level security.
+- Per-user call signaling rows with conversation-membership access rules and expiry.
 
-```env
-VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
-VITE_SUPABASE_ANON_KEY=YOUR_PUBLIC_ANON_KEY
-```
+Do not grant anonymous table access. Do not put a Supabase service-role key, database password, SMTP password or telecom-provider secret in the Windows app.
 
-Never put a Supabase service-role key or other private server secret in the desktop app. A desktop client is not a trusted secret store.
+## Authentication and account creation
 
-## 4. Build the Windows installer
-Install Node.js 20+ and Git on a Windows PC, open PowerShell in the project folder, then run:
+The client supports email one-time-code login and phone one-time-code login.
 
-```powershell
-npm install
-npm run dist:win
-```
+Before enabling public registrations:
+1. Enable the Email provider in Supabase Auth and configure a production SMTP sender. Do not rely on the provider's default test email sender for a public launch.
+2. Enable Phone only after adding an SMS provider supported by Supabase Auth. Confirm service availability, sender rules, SMS costs and coverage for the countries where VicPro Phone will launch (including Kenya).
+3. Configure rate limits, CAPTCHA/abuse protections, allowed origins/redirects and email/phone OTP expiry.
+4. Test duplicate-account handling, account recovery, changed phone numbers and account deletion.
 
-Find the installer in `release/VicPro-Phone-Setup-0.1.0.exe`.
+Gmail addresses can be used as email login identifiers. VicPro Phone does not read a person's Gmail inbox, and a Gmail address alone does not make someone reachable: the recipient must register for a VicPro Phone account.
 
-## What works in this first client foundation
-- Email OTP sign-in and phone OTP sign-in when the selected provider is configured.
-- Profile/contact lookup by exact email or phone.
-- Direct text conversations with realtime message updates.
-- Voice/video calls between online VicPro Phone users using WebRTC.
+## Build configuration
 
-## Important limitations before public launch
-- Gmail is supported as an email address for verification and login. This does not read a user's Gmail inbox or make arbitrary Gmail users callable; the other person must have a VicPro Phone account.
-- Calls to ordinary mobile/landline numbers, external SMS, and emergency calling need a licensed/contracted telephony provider and regulatory review. They are not included.
-- WebRTC needs TURN relay infrastructure for reliable calls across restrictive networks. The demo client currently uses a public STUN server only; configure a private TURN service before real-world launch.
-- This is an early MVP foundation, not a production-certified secure messenger. Add robust call state, encryption review, rate limiting, privacy controls, reporting/blocking, backups, monitoring and penetration testing before inviting the public.
+The production installer must be built with the project's public Supabase URL and public anon/publishable key injected from the release environment as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Those values are client-visible identifiers and must be protected by correct row-level security. A service-role key is never safe to embed.
+
+For local development, create a root `.env` file with those two public values. The GitHub Windows workflow builds an x64 NSIS installer and stores it as a workflow artifact.
+
+## Calling scope and reliability
+
+The current design is for VicPro Phone account-to-account voice/video calling. Both participants need a VicPro Phone account and internet access. This is not a gateway to ring an ordinary mobile or landline number.
+
+A production call service needs TURN relay infrastructure for networks where direct peer-to-peer media cannot connect, plus country-by-country connectivity testing. The current source includes STUN fallback but no provisioned TURN credentials. Do not advertise reliable worldwide calling until TURN has been provisioned and tested.
+
+Calling ordinary telephone numbers, inbound PSTN numbers, emergency calling and carrier SMS require a contracted/licensed telecom provider, regulatory review and operating budget. These are separate from app-to-app internet calls.
+
+## Security and privacy release gate
+
+The current MVP is not certified for sensitive communications and does not yet provide end-to-end encryption for stored chat messages. Transport security and database row-level policies do not replace end-to-end encryption or an independent security assessment.
+
+Before inviting the public, complete:
+- End-to-end encryption design and independent cryptographic review, or clearly document the exact confidentiality model.
+- TURN service secrets delivered only through a trusted backend.
+- Call lifecycle, reconnect, busy/decline, device permission and poor-network tests.
+- OTP abuse limits, account lockout/recovery and phone number change verification.
+- User block/report, spam controls, data export/deletion and retention policies.
+- Privacy policy, terms, age/safety policies, incident response, backups and monitoring.
+- Penetration testing and vulnerability review.
+
+## Accessibility release gate
+
+Use `docs/ACCESSIBILITY.md` to test the packaged Windows app with Narrator and NVDA, keyboard-only navigation, Windows high contrast and zoom. Do not claim full accessibility certification until those tests are passed and recorded.
