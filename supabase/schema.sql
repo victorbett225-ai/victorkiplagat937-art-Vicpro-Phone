@@ -1,7 +1,9 @@
--- VicPro Phone database schema
--- Run in Supabase SQL Editor after creating a project.
--- This schema intentionally exposes contact lookup through an exact-match RPC,
--- rather than granting all signed-in users read access to every profile.
+-- VicPro Phone initial database schema.
+-- Apply to a new Supabase project before enabling public registrations.
+-- All SECURITY DEFINER helpers live in the non-exposed private schema.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
 
 create table if not exists public.profiles (
  id uuid primary key references auth.users(id) on delete cascade,
@@ -37,8 +39,6 @@ create table if not exists public.messages (
 );
 create index if not exists messages_conversation_created on public.messages(conversation_id,created_at);
 
--- Call negotiation payloads are delivered only to the two members of the
--- selected conversation. They are transient signaling data, not recordings.
 create table if not exists public.call_signals (
  id uuid primary key default gen_random_uuid(),
  call_id uuid not null,
@@ -54,18 +54,28 @@ create table if not exists public.call_signals (
 create index if not exists call_signals_callee_created on public.call_signals(callee_id,created_at);
 create index if not exists call_signals_call on public.call_signals(call_id);
 
-create or replace function public.is_conversation_member(cid uuid)
-returns boolean language sql stable security definer set search_path=public as $$
- select exists(
-  select 1 from public.conversation_members
-  where conversation_id=cid and user_id=auth.uid()
- );
+-- Helper: a caller can only ask whether they belong to the specified conversation.
+create or replace function private.is_conversation_member(cid uuid)
+returns boolean
+language sql stable security definer
+set search_path=''
+as $$
+ select auth.uid() is not null
+    and exists (
+      select 1
+      from public.conversation_members m
+      where m.conversation_id=cid
+        and m.user_id=(select auth.uid())
+    );
 $$;
 
--- Exact email / E.164 phone lookup. Do not return the other identifier.
-create or replace function public.find_vicpro_contact(contact_value text)
+-- Private exact-match directory lookup. Only the matching contact identifier
+-- is returned; callers cannot list or wildcard-search the profile table.
+create or replace function private.find_vicpro_contact(contact_value text)
 returns table(id uuid,display_name text,email text,phone text)
-language sql stable security definer set search_path=public as $$
+language sql stable security definer
+set search_path=''
+as $$
  select
   p.id,
   p.display_name,
@@ -73,31 +83,34 @@ language sql stable security definer set search_path=public as $$
   case when p.phone=btrim(contact_value) then p.phone else null end
  from public.profiles p
  where auth.uid() is not null
-   and p.id <> auth.uid()
-   and (
-    lower(p.email)=lower(btrim(contact_value))
-    or p.phone=btrim(contact_value)
-   )
+   and length(btrim(contact_value)) between 3 and 320
+   and p.id <> (select auth.uid())
+   and (lower(p.email)=lower(btrim(contact_value)) or p.phone=btrim(contact_value))
  limit 1;
 $$;
 
-create or replace function public.get_conversation_peer_profile(target_conversation_id uuid)
+create or replace function private.get_conversation_peer_profile(target_conversation_id uuid)
 returns table(id uuid,display_name text,email text,phone text,avatar_url text)
-language sql stable security definer set search_path=public as $
- select p.id,p.display_name,p.email,p.phone,p.avatar_url
+language sql stable security definer
+set search_path=''
+as $$
+ select p.id,p.display_name,null::text,null::text,p.avatar_url
  from public.profiles p
  join public.conversation_members m on m.user_id=p.id
  where m.conversation_id=target_conversation_id
-   and p.id <> auth.uid()
-   and public.is_conversation_member(target_conversation_id)
+   and p.id <> (select auth.uid())
+   and private.is_conversation_member(target_conversation_id)
  limit 1;
-$;
+$$;
 
-create or replace function public.get_or_create_direct_conversation(other_user_id uuid)
-returns uuid language plpgsql security definer set search_path=public as $$
+create or replace function private.get_or_create_direct_conversation(other_user_id uuid)
+returns uuid
+language plpgsql security definer
+set search_path=''
+as $$
 declare found_id uuid;
 begin
- if auth.uid() is null or other_user_id=auth.uid() then
+ if auth.uid() is null or other_user_id=(select auth.uid()) then
   raise exception 'Invalid conversation participants';
  end if;
  if not exists(select 1 from public.profiles where id=other_user_id) then
@@ -105,29 +118,70 @@ begin
  end if;
  select c.id into found_id from public.conversations c
  where c.is_group=false
- and exists(select 1 from public.conversation_members a where a.conversation_id=c.id and a.user_id=auth.uid())
+ and exists(select 1 from public.conversation_members a where a.conversation_id=c.id and a.user_id=(select auth.uid()))
  and exists(select 1 from public.conversation_members b where b.conversation_id=c.id and b.user_id=other_user_id)
  and (select count(*) from public.conversation_members z where z.conversation_id=c.id)=2
  limit 1;
  if found_id is not null then return found_id; end if;
- insert into public.conversations(created_by,is_group) values(auth.uid(),false) returning id into found_id;
+ insert into public.conversations(created_by,is_group)
+ values((select auth.uid()),false) returning id into found_id;
  insert into public.conversation_members(conversation_id,user_id)
- values(found_id,auth.uid()),(found_id,other_user_id);
+ values(found_id,(select auth.uid())),(found_id,other_user_id);
  return found_id;
 end;
 $$;
 
-create or replace function public.cleanup_expired_call_signals()
-returns trigger language plpgsql security definer set search_path=public as $$
+-- Public RPC wrappers are SECURITY INVOKER and authenticate at the database boundary.
+create or replace function public.find_vicpro_contact(contact_value text)
+returns table(id uuid,display_name text,email text,phone text)
+language sql stable security invoker
+set search_path=''
+as $$ select * from private.find_vicpro_contact(contact_value); $$;
+
+create or replace function public.get_conversation_peer_profile(target_conversation_id uuid)
+returns table(id uuid,display_name text,email text,phone text,avatar_url text)
+language sql stable security invoker
+set search_path=''
+as $$ select * from private.get_conversation_peer_profile(target_conversation_id); $$;
+
+create or replace function public.get_or_create_direct_conversation(other_user_id uuid)
+returns uuid
+language sql volatile security invoker
+set search_path=''
+as $$ select private.get_or_create_direct_conversation(other_user_id); $$;
+
+create or replace function private.cleanup_expired_call_signals()
+returns trigger
+language plpgsql security definer
+set search_path=''
+as $$
 begin
  delete from public.call_signals where expires_at < now();
  return new;
 end;
 $$;
+
+revoke all on function private.is_conversation_member(uuid) from public, anon;
+revoke all on function private.find_vicpro_contact(text) from public, anon;
+revoke all on function private.get_conversation_peer_profile(uuid) from public, anon;
+revoke all on function private.get_or_create_direct_conversation(uuid) from public, anon;
+revoke all on function private.cleanup_expired_call_signals() from public, anon, authenticated;
+grant execute on function private.is_conversation_member(uuid) to authenticated;
+grant execute on function private.find_vicpro_contact(text) to authenticated;
+grant execute on function private.get_conversation_peer_profile(uuid) to authenticated;
+grant execute on function private.get_or_create_direct_conversation(uuid) to authenticated;
+
+revoke all on function public.find_vicpro_contact(text) from public, anon;
+revoke all on function public.get_conversation_peer_profile(uuid) from public, anon;
+revoke all on function public.get_or_create_direct_conversation(uuid) from public, anon;
+grant execute on function public.find_vicpro_contact(text) to authenticated;
+grant execute on function public.get_conversation_peer_profile(uuid) to authenticated;
+grant execute on function public.get_or_create_direct_conversation(uuid) to authenticated;
+
 drop trigger if exists cleanup_expired_call_signals_trigger on public.call_signals;
 create trigger cleanup_expired_call_signals_trigger
  before insert on public.call_signals
- for each row execute function public.cleanup_expired_call_signals();
+ for each row execute function private.cleanup_expired_call_signals();
 
 alter table public.profiles enable row level security;
 alter table public.conversations enable row level security;
@@ -138,50 +192,50 @@ alter table public.call_signals enable row level security;
 drop policy if exists "profiles authenticated can search" on public.profiles;
 drop policy if exists "users read own profile" on public.profiles;
 create policy "users read own profile" on public.profiles
- for select to authenticated using (id=auth.uid());
+ for select to authenticated using (id=(select auth.uid()));
 drop policy if exists "users insert own profile" on public.profiles;
 create policy "users insert own profile" on public.profiles
- for insert to authenticated with check (id=auth.uid());
+ for insert to authenticated with check (id=(select auth.uid()));
 drop policy if exists "users update own profile" on public.profiles;
 create policy "users update own profile" on public.profiles
- for update to authenticated using (id=auth.uid()) with check (id=auth.uid());
+ for update to authenticated using (id=(select auth.uid())) with check (id=(select auth.uid()));
 
 drop policy if exists "members view conversations" on public.conversations;
 create policy "members view conversations" on public.conversations
- for select to authenticated using (public.is_conversation_member(id));
+ for select to authenticated using (private.is_conversation_member(id));
 drop policy if exists "authenticated create conversations" on public.conversations;
 create policy "authenticated create conversations" on public.conversations
- for insert to authenticated with check (created_by=auth.uid());
+ for insert to authenticated with check (created_by=(select auth.uid()));
 
 drop policy if exists "members view membership" on public.conversation_members;
 create policy "members view membership" on public.conversation_members
  for select to authenticated
- using (user_id=auth.uid() or public.is_conversation_member(conversation_id));
+ using (user_id=(select auth.uid()) or private.is_conversation_member(conversation_id));
 drop policy if exists "users join own membership" on public.conversation_members;
 create policy "users join own membership" on public.conversation_members
- for insert to authenticated with check (user_id=auth.uid());
+ for insert to authenticated with check (user_id=(select auth.uid()));
 
 drop policy if exists "members read messages" on public.messages;
 create policy "members read messages" on public.messages
- for select to authenticated using (public.is_conversation_member(conversation_id));
+ for select to authenticated using (private.is_conversation_member(conversation_id));
 drop policy if exists "members send messages" on public.messages;
 create policy "members send messages" on public.messages
  for insert to authenticated
- with check (sender_id=auth.uid() and public.is_conversation_member(conversation_id));
+ with check (sender_id=(select auth.uid()) and private.is_conversation_member(conversation_id));
 
 drop policy if exists "conversation members receive call signals" on public.call_signals;
 create policy "conversation members receive call signals" on public.call_signals
  for select to authenticated
  using (
-  (caller_id=auth.uid() or callee_id=auth.uid())
-  and public.is_conversation_member(conversation_id)
+  (caller_id=(select auth.uid()) or callee_id=(select auth.uid()))
+  and private.is_conversation_member(conversation_id)
  );
 drop policy if exists "conversation members send call signals" on public.call_signals;
 create policy "conversation members send call signals" on public.call_signals
  for insert to authenticated
  with check (
-  caller_id=auth.uid()
-  and public.is_conversation_member(conversation_id)
+  caller_id=(select auth.uid())
+  and private.is_conversation_member(conversation_id)
   and exists (
    select 1 from public.conversation_members m
    where m.conversation_id=call_signals.conversation_id
@@ -191,16 +245,18 @@ create policy "conversation members send call signals" on public.call_signals
 drop policy if exists "conversation members clear call signals" on public.call_signals;
 create policy "conversation members clear call signals" on public.call_signals
  for delete to authenticated
- using (public.is_conversation_member(conversation_id));
+ using (
+  (caller_id=(select auth.uid()) or callee_id=(select auth.uid()))
+  and private.is_conversation_member(conversation_id)
+ );
 
-revoke all on function public.find_vicpro_contact(text) from public;
-revoke all on function public.is_conversation_member(uuid) from public;
-revoke all on function public.get_or_create_direct_conversation(uuid) from public;
-revoke all on function public.get_conversation_peer_profile(uuid) from public;
-grant execute on function public.find_vicpro_contact(text) to authenticated;
-grant execute on function public.is_conversation_member(uuid) to authenticated;
-grant execute on function public.get_or_create_direct_conversation(uuid) to authenticated;
-grant execute on function public.get_conversation_peer_profile(uuid) to authenticated;
+-- Explicit least-privilege Data API grants; RLS remains the row-level boundary.
+grant select,insert,update on public.profiles to authenticated;
+grant select,insert on public.conversations to authenticated;
+grant select,insert on public.conversation_members to authenticated;
+grant select,insert on public.messages to authenticated;
+grant select,insert,delete on public.call_signals to authenticated;
+revoke all on public.profiles,public.conversations,public.conversation_members,public.messages,public.call_signals from anon;
 
 do $$
 begin
