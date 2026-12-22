@@ -26,9 +26,16 @@ jobs:
       - name: Install, verify shortcuts, and launch the packaged app
         shell: pwsh
         run: ./.github/scripts/windows-installer-smoke.ps1
+      - name: Generate installer SHA-256 checksum
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release -Filter "VicPro-Phone-Setup-*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "Installer executable missing before checksum step." }
+          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -Path "$($installer.FullName).sha256" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: VicPro-Phone-Windows-Installer
-          path: release/*.exe
+          path: |\n            release/*.exe\n            release/*.sha256
           if-no-files-found: error
           retention-days: 30
