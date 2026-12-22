@@ -49,3 +49,19 @@ The **Test incoming ringtone** button is a local simulation for checking the ale
 - **Call did not connect:** the other person may not have answered, or the network may be blocking direct WebRTC media.
 
 This free preview only calls another VicPro Phone account over the internet. It does not ring ordinary mobile/landline numbers. Group calling and screen sharing are not available yet. Calls on some networks may fail because a TURN relay has not been provisioned.
+
+## One-time Supabase settings required for the current Windows desktop build
+
+The installed Windows app now sends email confirmation links back through the `vicpro://auth/callback` protocol. Add this exact URL to the Supabase redirect allow list:
+
+1. Open https://supabase.com/dashboard/project/xymfeqnmostkwfhdqufm/auth/url-configuration
+2. Find **Redirect URLs** or **Additional Redirect URLs**.
+3. Add `vicpro://auth/callback` and save.
+
+Enable temporary test accounts:
+
+1. Open https://supabase.com/dashboard/project/xymfeqnmostkwfhdqufm/auth/providers
+2. Find **Anonymous Sign-Ins**.
+3. Turn it on and save.
+
+Optional but recommended: Supabase email security scanners can consume single-use confirmation links before a person clicks them. To avoid this, open **Authentication → Emails → Templates** and edit both **Confirm signup** and **Magic link** templates to display `{{ .Token }}` as a one-time code instead of linking to `{{ .ConfirmationURL }}`. VicPro Phone accepts the code in its verification-code field. The Supabase template settings are dashboard-managed and are not changed by the Windows installer.
