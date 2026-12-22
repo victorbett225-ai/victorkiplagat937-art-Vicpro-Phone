@@ -59,7 +59,6 @@
       "shortcutName": "VicPro Phone",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
-      "installerDebugLogging": true,
       "include": "build/installer.nsh"
     }
   }
