@@ -29,12 +29,14 @@ Shortcuts are active when focus is not inside a text input or message field. Pre
 | C | Turn camera on/off during a video call |
 | Shift+M | Open Messages and focus the message field |
 | A | Open add-participant information during a call; otherwise open contacts |
-| S | Announces that screen sharing is not yet available |
+| S | Start or stop screen sharing during a video call |
 | Escape | Close the current dialog/picker |
 
 The voice shortcut uses a short double-press window: one V starts voice calling, and two quick V presses start video calling. The shortcut is ignored while typing.
 
 ## Messages, attachments and emoji
+
+Use the Contacts area to search by exact email address, phone number or VicPro ID. Save a discovered VicPro account to your saved contacts. Open its Message action to open the conversation; V once starts a voice call and V twice quickly starts a video call. An email address must already belong to a VicPro account to be called.
 
 In a conversation, the message field is followed by Attach, Emoji and Send controls. Tab from the message field moves to Attach; Enter opens the attachment choices. Select Documents, Images, Audio and video, All supported files, or Share a contact card. File choices open the Windows file picker. After selecting a file, focus returns to Attach so Tab can move to Emoji.
 
@@ -50,6 +52,8 @@ Enable Anonymous Sign-Ins once in Supabase Auth before using the temporary accou
 
 The separate test-account window is for real app-to-app signaling and WebRTC testing. The in-app “Test incoming ringtone” button is only a local alert simulation and does not connect another person.
 
+On Windows, closing the app window with X hides it to the notification-area tray while the signed-in connection continues. Use the tray menu to reopen or explicitly quit VicPro Phone. Incoming call and message notifications require Windows notifications to be allowed and the app to remain running. A fully quit app or powered-off computer cannot receive live notifications in this preview.
+
 ## Required manual checks
 
 Before a public release, test on Windows 10 and Windows 11 with Narrator, NVDA and JAWS where available:
@@ -58,7 +62,8 @@ Before a public release, test on Windows 10 and Windows 11 with Narrator, NVDA a
 3. Send and receive text messages, attach a document and an image, share a contact card, search/select an emoji, and send the draft.
 4. Open the second test-account window and complete incoming call, ringing, answer, reject, mute, camera and end-call flows.
 5. Confirm spoken offline, invalid number, unknown contact and no-connection messages are clear and not excessively repetitive.
-6. Test high contrast, 200% zoom/text scaling, reduced motion and the native View menu zoom commands.
-7. Confirm focus moves into and returns from dialogs and pickers correctly.
+6. Test notification permission, incoming ringtone selection, custom audio import, sent/received message sounds, screen sharing and close-to-tray/reopen/quit behavior.
+7. Test high contrast, 200% zoom/text scaling, reduced motion and the native View menu zoom commands.
+8. Confirm focus moves into and returns from dialogs and pickers correctly.
 
 Do not call the app fully accessible or WCAG-conformant until these checks have been performed on the packaged application and recorded.
