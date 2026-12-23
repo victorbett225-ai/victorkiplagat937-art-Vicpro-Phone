@@ -1,0 +1,76 @@
+name: Build VicPro Phone Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'capacitor.config.ts'
+      - 'scripts/prepare-android.mjs'
+      - '.env.production'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out VicPro Phone
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+      - name: Set up Java for Android Gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install dependencies
+        run: npm install
+      - name: Build the web application
+        run: npm run build
+      - name: Generate Android project and sync the web application
+        run: npm run android:prepare
+      - name: Build Android APK
+        run: |
+          cd android
+          ./gradlew --no-daemon assembleDebug
+      - name: Copy APK and create checksum
+        run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release/VicPro-Phone-Android-$(node -p "require('./package.json').version").apk"
+          cd release
+          sha256sum VicPro-Phone-Android-*.apk > VicPro-Phone-Android-$(node -p "require('../package.json').version").apk.sha256
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VicPro-Phone-Android-APK
+          path: |
+            release/*.apk
+            release/*.sha256
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish Android APK download
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="v$version"
+          apk="release/VicPro-Phone-Android-$version.apk"
+          checksum="$apk.sha256"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" "$checksum" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            if ! gh release create "$tag" "$apk" "$checksum" --repo "$GITHUB_REPOSITORY" --title "VicPro Phone $version" --notes "Android APK test build for VicPro Phone $version. This initial APK is debug-signed for sideload testing; a permanent release-signing key is required for seamless future APK updates." --target "$GITHUB_SHA"; then
+              gh release upload "$tag" "$apk" "$checksum" --repo "$GITHUB_REPOSITORY" --clobber
+            fi
+          fi

@@ -396,3 +396,16 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .auth-footer{border-top:1px solid #2a3854;margin-top:20px;padding-top:18px;display:grid;gap:8px}.auth-footer p{margin:0}.auth-footer a{color:#c2ccff;text-decoration:underline}.auth-footer .secondary-action{justify-content:center;min-height:44px}
 :focus-visible{outline:3px solid #d9e0ff!important;outline-offset:3px!important}
 @media(max-width:700px){.home-chat-search{padding:14px}.home-chat-result,.new-chat-suggestion{align-items:flex-start}.auth-screen{padding:18px 12px 32px}.auth-card,.auth-language-panel{width:100%;}}
+
+
+/* User-controlled accessibility display preferences. */
+html.vicpro-large-text{font-size:112.5%}
+html.vicpro-large-text body,html.vicpro-large-text button,html.vicpro-large-text input,html.vicpro-large-text select,html.vicpro-large-text textarea{font-size:1.08em}
+html.vicpro-high-contrast{filter:contrast(1.16)}
+html.vicpro-high-contrast .muted,html.vicpro-high-contrast small{color:#e0e8ff}
+html.vicpro-high-contrast :focus-visible{outline-color:#fff!important;outline-width:4px!important}
+html.vicpro-comfortable-spacing .settings-row,html.vicpro-comfortable-spacing .home-action,html.vicpro-comfortable-spacing .contact-row,html.vicpro-comfortable-spacing .settings-category{margin-bottom:14px}
+html.vicpro-comfortable-spacing .content{line-height:1.65}
+.settings-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;background:#18243c;border:1px solid #394c6c;border-radius:10px;padding:14px;margin:8px 0;color:#f4f6ff}
+.settings-toggle span{display:flex;flex-direction:column;gap:4px}.settings-toggle small{color:#bac6df}
+.settings-toggle strong{min-width:52px;text-align:center;padding:6px 10px;border-radius:20px;background:#2b3c5e}
