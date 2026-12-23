@@ -35,7 +35,7 @@ Deno.serve(async (request: Request) => {
   }
 
   // The app name is the subdomain only, without .metered.live.
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(appName)) {
+  if (!/^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$/.test(appName)) {
     return jsonResponse({ error: "The Metered app name setting is invalid." }, 500);
   }
 
