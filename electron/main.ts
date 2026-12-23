@@ -3,6 +3,9 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 const AUTH_PROTOCOL = 'vicpro';
+const WINDOWS_AUTOSTART_ARG = '--vicpro-start-hidden';
+// This app's incoming-call ringtone must work after Windows logs in and the main window is hidden.
+if (process.platform === 'win32') app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 let mainWindow: BrowserWindow | null = null;
 let testAccountWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -109,6 +112,39 @@ function ensureWindowsShortcuts() {
   }
 }
 
+function getWindowsAutoStartSettings() {
+  return app.getLoginItemSettings({ args: [WINDOWS_AUTOSTART_ARG] });
+}
+
+function configureDefaultWindowsAutoStart() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const markerPath = path.join(app.getPath('userData'), 'windows-auto-start-preference-set');
+  try {
+    // Set the default once. If a user later switches this off, preserve that preference across updates.
+    if (!fs.existsSync(markerPath)) {
+      app.setLoginItemSettings({ openAtLogin: true, args: [WINDOWS_AUTOSTART_ARG] });
+      fs.mkdirSync(path.dirname(markerPath), { recursive: true });
+      fs.writeFileSync(markerPath, 'enabled', 'utf8');
+      writeStartupLog('Enabled automatic VicPro Phone startup for incoming calls');
+    }
+  } catch (error) {
+    writeStartupLog('Could not configure automatic Windows startup', error);
+  }
+}
+
+function setWindowsAutoStart(enabled: boolean) {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  try {
+    app.setLoginItemSettings({ openAtLogin: enabled, args: [WINDOWS_AUTOSTART_ARG] });
+    const markerPath = path.join(app.getPath('userData'), 'windows-auto-start-preference-set');
+    fs.mkdirSync(path.dirname(markerPath), { recursive: true });
+    fs.writeFileSync(markerPath, enabled ? 'enabled' : 'disabled', 'utf8');
+    writeStartupLog('Automatic Windows startup ' + (enabled ? 'enabled' : 'disabled'));
+  } catch (error) {
+    writeStartupLog('Could not update automatic Windows startup', error);
+  }
+}
+
 function createTray() {
   if (process.platform !== 'win32' || tray) return;
   const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA5ElEQVR4nGPkEdP+zzCAgGkgLR91AAMDAwMLMYpcozaSbcHuZf545RnxJUJKLCbWITijgJqW4zMPqwOobTk+c4lKA+hgXb8yTrmgwrskmYURAoR8j89yYuTRzSc6BNANxuZTmBoYTUxokFUO4DKY1OAn2gHIvidkCbI8oegg2gG0BEQ5gJygJVbf0AiBUQeMOmBQOYDSuoBsBxBTwpFSYsIASdVxUOFdjAoHlzpiAUYIEGrDkVIXYAPo5pPVICG3aMYGsKYBQqFALsBmLs5ESG1H4DIPb7McBgasX0APMPRKQmoDAOCtTbd5tv/LAAAAAElFTkSuQmCC');
@@ -116,6 +152,7 @@ function createTray() {
   tray.setToolTip('VicPro Phone — running in the background');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open VicPro Phone', click: showMainWindow },
+    { label: 'Start VicPro Phone when I sign in to Windows', type: 'checkbox', checked: getWindowsAutoStartSettings().openAtLogin, click: (item) => setWindowsAutoStart(item.checked) },
     { type: 'separator' },
     { label: 'Quit VicPro Phone', click: () => { isQuitting = true; app.quit(); } }
   ]));
@@ -143,7 +180,13 @@ function createWindow() {
     if (process.platform === 'win32' && !isQuitting) {
       event.preventDefault();
       win.hide();
-      writeStartupLog('Main window hidden to tray; call and message connection remains active');
+      writeStartupLog('Main window hidden to tray; incoming-call and message connection remains active');
+    }
+  });
+  win.once('ready-to-show', () => {
+    if (process.platform === 'win32' && app.isPackaged && process.argv.includes(WINDOWS_AUTOSTART_ARG)) {
+      win.hide();
+      writeStartupLog('VicPro Phone started with Windows and is running in the notification area');
     }
   });
   const windowCreatedAt = Date.now();
@@ -279,6 +322,7 @@ if (!hasSingleInstanceLock) {
     app.setAppUserModelId('com.vicpro.phone');
     if (process.platform === 'win32' && app.isPackaged) {
       app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
+      configureDefaultWindowsAutoStart();
     }
     createAppMenu();
     const firstWindow = createWindow();
