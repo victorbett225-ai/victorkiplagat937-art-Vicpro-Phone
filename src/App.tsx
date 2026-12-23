@@ -169,7 +169,8 @@ export default function App(){
   document.addEventListener('pointerdown',closeFromOutside);
   return()=>document.removeEventListener('pointerdown',closeFromOutside);
  },[messageMenuFor]);
- useEffect(()=>{setMessageMenuFor(null);setReactingTo(null);if(!active?.id||tab!=='chats')return;const timer=window.setTimeout(()=>conversationRegionRef.current?.focus(),80);return()=>window.clearTimeout(timer);},[active?.id,tab]);
+ useEffect(()=>{if(!moreReactionsFor)return;const timer=window.setTimeout(()=>document.getElementById('message-emoji-search-'+moreReactionsFor)?.focus(),0);return()=>window.clearTimeout(timer);},[moreReactionsFor]);
+ useEffect(()=>{setMessageMenuFor(null);setReactingTo(null);setMoreReactionsFor(null);if(!active?.id||tab!=='chats')return;const timer=window.setTimeout(()=>conversationRegionRef.current?.focus(),80);return()=>window.clearTimeout(timer);},[active?.id,tab]);
  useEffect(()=>{let cancelled=false;void Promise.all([readLocalSound('call'),readLocalSound('sent'),readLocalSound('received')]).then(([callEntry,sentEntry,receivedEntry])=>{if(cancelled)return;if(callEntry)setCustomCallName(callEntry.fileName);else if(callSound==='custom'){setCallSound('sunrise');localStorage.setItem('vicpro-call-sound','sunrise');}if(sentEntry)setCustomSentName(sentEntry.fileName);else if(sentSound==='custom'){setSentSound('sent');localStorage.setItem('vicpro-sent-sound','sent');}if(receivedEntry)setCustomReceivedName(receivedEntry.fileName);else if(receivedSound==='custom'){setReceivedSound('received');localStorage.setItem('vicpro-received-sound','received');}}).catch(()=>{});return()=>{cancelled=true;};},[]);
  useEffect(()=>{const dialogOpen=!!incoming||!!call;if(dialogOpen){if(!dialogReturnFocus.current)dialogReturnFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;(incoming?answerCallButton.current:endCallButton.current)?.focus();}else if(dialogReturnFocus.current){dialogReturnFocus.current.focus();dialogReturnFocus.current=null;}},[incoming,call]);
  useEffect(()=>{if(!incoming&&!call)return;const onKeyDown=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();if(incoming){declineCall();}else endCall();return;}if(event.key!=='Tab')return;const dialog=document.querySelector<HTMLElement>('[role="alertdialog"],[role="dialog"]');if(!dialog)return;const items=Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(el=>el.offsetParent!==null);if(!items.length){event.preventDefault();dialog.focus();return;}const first=items[0],last=items[items.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}};window.addEventListener('keydown',onKeyDown);return()=>window.removeEventListener('keydown',onKeyDown);},[incoming,call]);
@@ -421,14 +422,18 @@ async function auth(){if(!supabase){setError('Connect your Supabase project firs
  const rows=(data||[]) as Msg[];
  if(!rows.length){setMessages([]);setMessageReactions({});void markConversationRead(c.id);return;}
  const ids=rows.map(x=>x.id);
- const [filesResult,receiptResult,reactionResult]=await Promise.all([
+ const [filesResult,receiptResult,reactionResult,hiddenResult]=await Promise.all([
   supabase.from('message_attachments').select('*').in('message_id',ids),
   supabase.from('message_receipts').select('*').in('message_id',ids),
-  supabase.from('message_reactions').select('*').in('message_id',ids)
+  supabase.from('message_reactions').select('*').in('message_id',ids),
+  supabase.from('message_user_deletions').select('message_id').eq('conversation_id',c.id).eq('user_id',session.user.id)
  ]);
  if(filesResult.error)setError('Some attachments could not be loaded: '+filesResult.error.message);
  if(receiptResult.error)setError('Message delivery status could not be loaded: '+receiptResult.error.message);
  if(reactionResult.error)setError('Message reactions could not be loaded: '+reactionResult.error.message);
+ if(hiddenResult.error)setError('Your hidden-message list could not be loaded: '+hiddenResult.error.message);
+ const hiddenIds=new Set((hiddenResult.data||[]).map((item:any)=>item.message_id));
+ const visibleRows=rows.filter(message=>!hiddenIds.has(message.id));
  const attachmentMap=new Map<string,Attachment>();
  const fileItems=(filesResult.data||[]) as Attachment[];
  const oneTimeIds=fileItems.filter(item=>item.view_once&&item.uploaded_by!==session.user.id).map(item=>item.id);
@@ -450,8 +455,8 @@ async function auth(){if(!supabase){setError('Connect your Supabase project firs
  const grouped:Record<string,MessageReaction[]>={};
  for(const item of (reactionResult.data||[]) as MessageReaction[])(grouped[item.message_id]||(grouped[item.message_id]=[])).push(item);
  setMessageReactions(grouped);
- setMessages(rows.map(message=>{const receipts=receiptGroups.get(message.id)||[];return {...message,attachment:attachmentMap.get(message.id),receipt:receipts[0],receipts};}));
- const incomingIds=rows.filter(message=>message.sender_id!==session.user.id).map(message=>message.id);
+ setMessages(visibleRows.map(message=>{const receipts=receiptGroups.get(message.id)||[];return {...message,attachment:attachmentMap.get(message.id),receipt:receipts[0],receipts};}));
+ const incomingIds=visibleRows.filter(message=>message.sender_id!==session.user.id).map(message=>message.id);
  if(incomingIds.length){
   const now=new Date().toISOString();
   const {error:receiptError}=await supabase.from('message_receipts').update({delivered_at:now,read_at:now}).eq('recipient_id',session.user.id).in('message_id',incomingIds);
@@ -489,6 +494,80 @@ async function copyMessageText(message:Msg){
  const messageStatus=copied?'Message copied to clipboard.':'VicPro Phone could not copy this message. Use your screen reader text-selection command to copy it.';
  setAnnouncement(messageStatus);speakStatus(messageStatus);
  window.setTimeout(()=>messageMenuButtonRefs.current[messageId]?.focus(),0);
+}
+async function downloadMessageAttachment(message:Msg){
+ if(!supabase||!message.attachment)return;
+ const attachment=message.attachment;
+ if(attachment.view_once){speakStatus('View-once media cannot be downloaded.');return;}
+ try{
+  const {data,error}=await supabase.storage.from(attachment.bucket_id).download(attachment.object_path);
+  if(error||!data)throw error||new Error('The file could not be downloaded.');
+  const objectUrl=URL.createObjectURL(data),anchor=document.createElement('a');
+  anchor.href=objectUrl;anchor.download=attachment.file_name||'VicPro-attachment';
+  document.body.appendChild(anchor);anchor.click();anchor.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+  setAnnouncement('Download started for '+attachment.file_name+'.');speakStatus('Download started for '+attachment.file_name+'.');
+ }catch(error:any){const message=error?.message||'The attachment could not be downloaded.';setError(message);speakStatus(message);}
+}
+async function deleteMessageForMe(message:Msg){
+ if(!supabase||!session)return;
+ const {error}=await supabase.from('message_user_deletions').upsert({message_id:message.id,conversation_id:message.conversation_id,user_id:session.user.id},{onConflict:'message_id,user_id',ignoreDuplicates:true});
+ if(error){setError('This message could not be removed from your view: '+error.message);return;}
+ setMessages(old=>old.filter(item=>item.id!==message.id));
+ setMessageMenuFor(null);setReactingTo(null);setMoreReactionsFor(null);
+ setAnnouncement('Message deleted from your view.');speakStatus('Message deleted from your view.');
+}
+async function deleteMessageForEveryone(message:Msg){
+ if(!supabase||!session||message.sender_id!==session.user.id)return;
+ if(!window.confirm('Delete this message for everyone in the conversation?'))return;
+ try{
+  if(message.attachment){
+   const {error:storageError}=await supabase.storage.from(message.attachment.bucket_id).remove([message.attachment.object_path]);
+   if(storageError)throw new Error('The media file could not be removed: '+storageError.message);
+  }
+  const {error}=await supabase.from('messages').delete().eq('id',message.id).eq('sender_id',session.user.id);
+  if(error)throw error;
+  setMessages(old=>old.filter(item=>item.id!==message.id));
+  setMessageMenuFor(null);setReactingTo(null);setMoreReactionsFor(null);
+  setAnnouncement('Message deleted for everyone.');speakStatus('Message deleted for everyone.');void loadChats();
+ }catch(error:any){setError('Could not delete message: '+(error?.message||'Please try again.'));}
+}
+async function forwardMessageToConversation(message:Msg,conversationId:string){
+ if(!supabase||!session||message.attachment?.view_once)return;
+ setBusy(true);setError('');
+ let newMessageId:string|null=null,newObjectPath:string|null=null;
+ try{
+  const {data:newMessage,error:messageError}=await supabase.from('messages').insert({conversation_id:conversationId,sender_id:session.user.id,body:message.body,forwarded_from_message_id:message.id}).select().single();
+  if(messageError||!newMessage)throw messageError||new Error('The forwarded message could not be created.');
+  newMessageId=newMessage.id;
+  const {data:members,error:membersError}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',conversationId).neq('user_id',session.user.id);
+  if(membersError)throw membersError;
+  if(members?.length){
+   const {error:receiptError}=await supabase.from('message_receipts').insert(members.map(member=>({message_id:newMessage.id,conversation_id:conversationId,recipient_id:member.user_id})));
+   if(receiptError)throw receiptError;
+  }
+  if(message.attachment){
+   const source=message.attachment,safeName=source.file_name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-100)||'attachment';
+   newObjectPath=conversationId+'/'+newMessage.id+'/'+crypto.randomUUID()+'-'+safeName;
+   const {error:copyError}=await supabase.storage.from(source.bucket_id).copy(source.object_path,newObjectPath);
+   if(copyError)throw new Error('The attachment could not be copied: '+copyError.message);
+   const {error:metadataError}=await supabase.from('message_attachments').insert({message_id:newMessage.id,conversation_id:conversationId,uploaded_by:session.user.id,bucket_id:source.bucket_id,object_path:newObjectPath,file_name:source.file_name,mime_type:source.mime_type,file_size:source.file_size,view_once:false});
+   if(metadataError)throw new Error('The forwarded file could not be linked to its message: '+metadataError.message);
+  }
+  setForwardingMessage(null);setForwardSearch('');setMessageMenuFor(null);setMoreReactionsFor(null);
+  setAnnouncement('Message forwarded successfully.');speakStatus('Message forwarded successfully.');void loadChats();
+ }catch(error:any){
+  if(newObjectPath&&message.attachment)await supabase.storage.from(message.attachment.bucket_id).remove([newObjectPath]).catch(()=>{});
+  if(newMessageId)await supabase.from('messages').delete().eq('id',newMessageId);
+  const messageText=error?.message||'The message could not be forwarded.';
+  setError(messageText);speakStatus(messageText);
+ }finally{setBusy(false);}
+}
+async function forwardMessageToContact(message:Msg,person:Profile){
+ if(!supabase)return;
+ const {data:conversationId,error}=await supabase.rpc('get_or_create_direct_conversation',{other_user_id:person.id});
+ if(error||!conversationId){setError('Could not open a conversation with '+person.display_name+'. '+(error?.message||''));return;}
+ await forwardMessageToConversation(message,conversationId as string);
 }
 async function createGroupConversation(){
  if(!supabase||!session)return;
@@ -939,6 +1018,7 @@ const filtered=useMemo(()=>chats.filter(c=>c.title.toLowerCase().includes(query.
  {messages.map(m=><div className={'message '+(m.sender_id===session.user.id?'mine':'')} key={m.id}><div className="bubble">
   <span className="sr-only">{m.sender_id===session.user.id?'You wrote: ':active.title+' wrote: '}</span>
   {m.reply_to_message_id&&<div className="quoted-message"><b>Replying to</b><span>{messages.find(item=>item.id===m.reply_to_message_id)?.body||'Previous message'}</span></div>}
+  {m.forwarded_from_message_id&&<span className="forwarded-message-label">Forwarded</span>}
   <span>{m.body}</span>
   {m.attachment&&<div className="message-attachment">
    {m.attachment.mime_type.startsWith('image/')&&m.attachment.signedUrl&&<img src={m.attachment.signedUrl} alt={'Image attachment: '+m.attachment.file_name}/>}
@@ -947,7 +1027,7 @@ const filtered=useMemo(()=>chats.filter(c=>c.title.toLowerCase().includes(query.
   </div>}
   {(messageReactions[m.id]||[]).length>0&&<div className="reaction-list" aria-label="Message reactions">{(messageReactions[m.id]||[]).map(reaction=><span key={reaction.id} aria-label={reaction.emoji+' reaction'}>{reaction.emoji}</span>)}</div>}
   <div className="message-footer"><time dateTime={m.created_at}>{new Date(m.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time></div>
-  {m.sender_id===session.user.id&&<div className="message-status">{m.receipts?.length&&m.receipts.every(receipt=>receipt.read_at)?'Read '+new Date(m.receipts.map(receipt=>receipt.read_at!).sort().at(-1)!).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):m.receipts?.length&&m.receipts.every(receipt=>receipt.delivered_at)?'Delivered '+new Date(m.receipts.map(receipt=>receipt.delivered_at!).sort().at(-1)!).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Sent'}</div>}
+  {m.sender_id===session.user.id&&<div className="message-status">{!m.receipts?.length?'Sent':m.receipts.length===1?(m.receipts[0].read_at?'Read at '+new Date(m.receipts[0].read_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):m.receipts[0].delivered_at?'Delivered at '+new Date(m.receipts[0].delivered_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Sent · Not read yet'):m.receipts.every(receipt=>receipt.read_at)?'Read by everyone':m.receipts.some(receipt=>receipt.read_at)?'Read by '+m.receipts.filter(receipt=>receipt.read_at).length+' of '+m.receipts.length:m.receipts.some(receipt=>receipt.delivered_at)?'Delivered to '+m.receipts.filter(receipt=>receipt.delivered_at).length+' of '+m.receipts.length:'Sent · Waiting for delivery'}</div>}
   <div className="message-context-area">
    <button ref={element=>{messageMenuButtonRefs.current[m.id]=element;}} type="button" className="message-context-trigger" aria-haspopup="menu" aria-expanded={messageMenuFor===m.id} aria-controls={'message-context-menu-'+m.id} aria-label={'Open message context menu for '+(m.body||m.attachment?.file_name||'attachment').slice(0,80)} onClick={()=>{setMessageMenuFor(current=>current===m.id?null:m.id);setReactingTo(null);}}>
     <MoreHorizontal aria-hidden="true"/> <span>Message options</span>
@@ -967,15 +1047,36 @@ const filtered=useMemo(()=>chats.filter(c=>c.title.toLowerCase().includes(query.
    }}>
     <button type="button" role="menuitem" onClick={()=>{setReplyTo(m);setMessageMenuFor(null);setReactingTo(null);messageInputRef.current?.focus();setAnnouncement('Replying to message.');speakStatus('Replying to message.');}}>Reply to message</button>
     <button type="button" role="menuitem" onClick={()=>void copyMessageText(m)}>Copy message</button>
-    <button type="button" role="menuitem" aria-expanded={reactingTo===m.id} onClick={()=>setReactingTo(current=>current===m.id?null:m.id)}>React to message</button>
-    {reactingTo===m.id&&<div className="message-menu-reactions" role="group" aria-label="Choose a reaction">{['👍','❤️','😂','😮','🙏'].map(emoji=><button type="button" role="menuitem" key={emoji} aria-label={'React with '+emoji} onClick={()=>{void toggleMessageReaction(m.id,emoji);setMessageMenuFor(null);}}>{emoji}</button>)}</div>}
+    <button type="button" role="menuitem" disabled={!!m.attachment?.view_once} onClick={()=>{setForwardingMessage(m);setForwardSearch('');setMessageMenuFor(null);}}>Forward message</button>
+    <button type="button" role="menuitem" aria-expanded={reactingTo===m.id} onClick={()=>{setReactingTo(current=>current===m.id?null:m.id);setMoreReactionsFor(null);setReactionSearch('');}}>React to message</button>
+    {reactingTo===m.id&&<div className="message-menu-reactions" role="group" aria-label="Choose a reaction">
+     {messageQuickReactions.map(emoji=><button type="button" role="menuitem" key={emoji} aria-label={'React with '+emoji} onClick={()=>{void toggleMessageReaction(m.id,emoji);setMessageMenuFor(null);setReactingTo(null);}}>{emoji}</button>)}
+     <button type="button" role="menuitem" aria-label="More emojis" onClick={()=>{setMoreReactionsFor(m.id);setReactionSearch('');}}>More emojis</button>
+     {moreReactionsFor===m.id&&<div className="message-more-emojis" role="group" aria-label="Search and choose an emoji">
+      <label htmlFor={'message-emoji-search-'+m.id}>Search all emojis</label>
+      <input id={'message-emoji-search-'+m.id} type="search" value={reactionSearch} placeholder="Type an emoji name" onChange={event=>setReactionSearch(event.target.value)} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();event.stopPropagation();event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('[role="option"]')?.focus();}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setMoreReactionsFor(null);}}}/>
+      <div className="message-more-emojis-grid" role="listbox" aria-label="Available emojis" onKeyDown={event=>{
+       if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+       const options=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+       if(!options.length)return;
+       event.preventDefault();event.stopPropagation();
+       const current=options.indexOf(document.activeElement as HTMLButtonElement);
+       const next=event.key==='Home'?0:event.key==='End'?options.length-1:event.key==='ArrowDown'?(current+1+options.length)%options.length:(current-1+options.length)%options.length;
+       options[next]?.focus();
+      }}>
+       {allReactionEmojis.filter(item=>!reactionSearch||item.name.toLowerCase().includes(reactionSearch.toLowerCase())||item.emoji.includes(reactionSearch)).slice(0,180).map((item,index)=><button type="button" role="option" key={item.emoji+'-'+index} aria-label={item.name} onClick={()=>{void toggleMessageReaction(m.id,item.emoji);setMessageMenuFor(null);setReactingTo(null);setMoreReactionsFor(null);}}>{item.emoji} <span>{item.name}</span></button>)}
+      </div>
+     </div>}
+    </div>}
     {m.attachment?.mime_type.startsWith('audio/')&&<div className="message-menu-media" role="group" aria-label="Audio message playback">
      {m.attachment.view_once&&m.sender_id!==session.user.id&&!m.attachment.signedUrl&&!m.attachment.viewed_at&&<button type="button" role="menuitem" className="message-menu-action" onClick={()=>void openViewOnceVoiceMessage(m.id)}>Play voice message once</button>}
      {m.attachment.view_once&&m.sender_id!==session.user.id&&m.attachment.viewed_at&&!m.attachment.signedUrl&&<span className="view-once-expired">This voice message has already been played.</span>}
      {m.attachment.signedUrl&&<><audio ref={element=>{voiceMessageAudioRefs.current[m.id]=element;}} controls preload="none" src={m.attachment.signedUrl} aria-label={'Play audio message '+m.attachment.file_name} onEnded={m.attachment.view_once&&m.sender_id!==session.user.id?()=>finishViewOnceAudio(m.id):undefined}/><label className="voice-speed-control">Playback speed <select aria-label="Playback speed for this audio message" defaultValue="1" onChange={event=>{const player=voiceMessageAudioRefs.current[m.id];if(player)player.playbackRate=Number(event.target.value);}}><option value="0.75">0.75x</option><option value="1">1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></label></>}
     </div>}
     {m.attachment?.mime_type.startsWith('video/')&&m.attachment.signedUrl&&<div className="message-menu-media" role="group" aria-label="Video message playback"><video controls preload="none" src={m.attachment.signedUrl} aria-label={'Play video attachment '+m.attachment.file_name}/></div>}
-    {m.attachment?.signedUrl&&<a role="menuitem" href={m.attachment.signedUrl} target="_blank" rel="noreferrer" aria-label={'Open attachment '+m.attachment.file_name}><Download size={15} aria-hidden="true"/> Open or download {m.attachment.file_name} ({Math.max(1,Math.round(m.attachment.file_size/1024))} KB)</a>}
+    {m.attachment&&!m.attachment.view_once&&<button type="button" role="menuitem" onClick={()=>void downloadMessageAttachment(m)}><Download size={15} aria-hidden="true"/> Download {m.attachment.mime_type.startsWith('audio/')||m.attachment.mime_type.startsWith('video/')||m.attachment.mime_type.startsWith('image/')?'media':'file'}: {m.attachment.file_name}</button>}
+    <button type="button" role="menuitem" onClick={()=>void deleteMessageForMe(m)}>Delete for me</button>
+    {m.sender_id===session.user.id&&<button type="button" role="menuitem" onClick={()=>void deleteMessageForEveryone(m)}>Delete for everyone</button>}
    </div>}
   </div>
  </div></div>)}
