@@ -1,4 +1,6 @@
 name: Build Windows installer
+permissions:
+  contents: write
 on:
   workflow_dispatch:
   push:
@@ -41,3 +43,14 @@ jobs:
             release/*.sha256
           if-no-files-found: error
           retention-days: 30
+      - name: Publish Windows installer download
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = node -p "require('./package.json').version"
+          $tag = "v$version"
+          $assets = @(Get-ChildItem release -File | Where-Object { $_.Name -match '^VicPro-Phone-Setup-.*\.exe(\.sha256)? } | ForEach-Object { $_.FullName })
+          if ($assets.Count -lt 2) { throw "The Windows installer and checksum are required before publishing a release." }
+          gh release create $tag $assets --title "VicPro Phone $version" --notes "Windows installer for VicPro Phone $version. Download the .exe and keep the SHA-256 checksum for verification." --target $env:GITHUB_SHA
