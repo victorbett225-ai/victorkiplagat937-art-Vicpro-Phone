@@ -1396,7 +1396,8 @@ async function sendAssistantMessage(){
   speakStatus('VicPro Assistant could not reply. '+message);
  }finally{setAssistantBusy(false);}
 }
-function clearAssistantHistory(){stopAssistantReadAloud(false);setAssistantMessages([]);speakStatus('VicPro Assistant conversation history cleared on this device.');}\nfunction confirmClearAssistantHistory(){if(!assistantMessages.length||assistantBusy||assistantLoadedFor!==session?.user?.id)return;if(window.confirm('Delete this VicPro AI Assistant chat history from this device? This will not delete your VicPro messages.'))clearAssistantHistory();else setAnnouncement('Assistant chat deletion cancelled.');}
+function clearAssistantHistory(){stopAssistantReadAloud(false);setAssistantMessages([]);speakStatus('VicPro Assistant conversation history cleared on this device.');}
+function confirmClearAssistantHistory(){if(!assistantMessages.length||assistantBusy||assistantLoadedFor!==session?.user?.id)return;if(window.confirm('Delete this VicPro AI Assistant chat history from this device? This will not delete your VicPro messages.'))clearAssistantHistory();else setAnnouncement('Assistant chat deletion cancelled.');}
 async function installVicPro(){
   const standalone=window.matchMedia('(display-mode: standalone)').matches||Boolean((navigator as any).standalone);
   if(standalone){speakStatus('VicPro Phone is already installed on this device.');return;}
