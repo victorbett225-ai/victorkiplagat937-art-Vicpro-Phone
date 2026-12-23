@@ -339,7 +339,7 @@ export default function App(){
  const participantRows=participantResult.data||[];
  const peerIds=Array.from(new Set(participantRows.map((member:any)=>member.user_id).filter(Boolean)));
  const contactProfiles=peerIds.length?await ensureContactsSaved(peerIds):savedContacts;
- const contactsById=new Map(contactProfiles.map(person=>[person.id,person]));
+ const contactsById=new Map<string,Profile>(contactProfiles.map(person=>[person.id,person] as [string,Profile]));
  const peerByConversation=new Map<string,string>();
  for(const member of participantRows){if(!peerByConversation.has(member.conversation_id))peerByConversation.set(member.conversation_id,member.user_id);}
  const readTimes=new Map<string,number>((readResult.data||[]).map((item:any)=>[item.conversation_id,Date.parse(item.last_read_at)]));
@@ -932,7 +932,7 @@ const filtered=useMemo(()=>chats.filter(c=>c.title.toLowerCase().includes(query.
      const current=items.indexOf(document.activeElement as HTMLButtonElement);
      const next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowDown'?(current+1+items.length)%items.length:(current-1+items.length)%items.length;
      items[next]?.focus();
-    }else if(event.key==='Tab'){setMessageMenuFor(null);setReactingTo(null);}
+    }else if(event.key==='Tab'){window.setTimeout(()=>{setMessageMenuFor(null);setReactingTo(null);},0);}
    }}>
     <button type="button" role="menuitem" onClick={()=>{setReplyTo(m);setMessageMenuFor(null);setReactingTo(null);messageInputRef.current?.focus();setAnnouncement('Replying to message.');speakStatus('Replying to message.');}}>Reply to message</button>
     <button type="button" role="menuitem" onClick={()=>void copyMessageText(m)}>Copy message</button>
