@@ -49,14 +49,11 @@ Deno.serve(async (request: Request) => {
     let secretKeys: Record<string, string> = {};
     try { secretKeys = secretKeysRaw ? JSON.parse(secretKeysRaw) : {}; } catch { secretKeys = {}; }
     const serviceRoleKey =
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ||
-      secretKeys.default;
+      secretKeys.default ||
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!serviceRoleKey) {
       return jsonResponse({ error: "The assistant usage counter is not configured on the server." }, 500);
     }
-    const quotaClient = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
 
     const body = await request.json().catch(() => null);
     if (!body || !Array.isArray(body.messages)) return jsonResponse({ error: "Send a message to the assistant first." }, 400);
@@ -74,11 +71,25 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "The latest message must be a non-empty user message." }, 400);
     }
 
-    const { data: remaining, error: quotaError } = await quotaClient.rpc("consume_ai_assistant_request", {
-      p_user_id: userData.user.id,
+    // New Supabase secret keys must be sent in the apikey header only.
+    // Legacy service_role JWTs also accept the Authorization bearer header.
+    const quotaHeaders: Record<string, string> = {
+      "apikey": serviceRoleKey,
+      "Content-Type": "application/json",
+    };
+    if (!serviceRoleKey.startsWith("sb_secret_")) {
+      quotaHeaders["Authorization"] = "Bearer " + serviceRoleKey;
+    }
+    const quotaResponse = await fetch(supabaseUrl + "/rest/v1/rpc/consume_ai_assistant_request", {
+      method: "POST",
+      headers: quotaHeaders,
+      body: JSON.stringify({ p_user_id: userData.user.id }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     });
-    if (quotaError) {
-      console.error("AI usage quota check failed", quotaError.message);
+    const remaining = await quotaResponse.json().catch(() => null);
+    if (!quotaResponse.ok || typeof remaining !== "number") {
+      console.error("AI usage quota check failed", quotaResponse.status);
       return jsonResponse({ error: "VicPro could not check the assistant usage limit. Please try again." }, 503);
     }
     if (remaining === -1) {
