@@ -43,7 +43,7 @@ If Supabase reports that a redirect is not allowed, VicPro Phone announces the e
 - For a two-person test on one computer, open the web app in a separate private/incognito window or a separate browser profile and sign in with the second account. Keep the primary account in the normal browser window. The Windows desktop app's dedicated second-test-account window remains a desktop-only convenience.
 - A private window may need its own email verification. Temporary guest sign-in is available only when Anonymous Sign-Ins are enabled in Supabase.
 
-The browser version supports screen sharing during one-to-one video calls where the browser grants display-capture permission. It still shares the preview's limitations: calls only reach registered VicPro users, no ordinary mobile/landline calling, no group calling, no TURN relay and no end-to-end encryption. Browser notifications require the website session to remain open; web push after the browser is fully closed has not been implemented. Screen-reader and real-device testing is still required before claiming full accessibility.
+The browser version supports screen sharing during one-to-one video calls where the browser grants display-capture permission. It still shares the preview's limitations: calls only reach registered VicPro users, no ordinary mobile/landline calling, no group voice/video calling, and no end-to-end encryption. Short-lived TURN relay credentials are integrated through Xirsys, but the owner must add XIRSYS_IDENT, XIRSYS_SECRET, and XIRSYS_CHANNEL in Supabase Edge Function Secrets before the relay is active; otherwise calls fall back to STUN and some networks may fail. Browser notifications require the website session to remain open; web push after the browser is fully closed has not been implemented. Screen-reader and real-device testing is still required before claiming full accessibility.
 
 
 ## Calls and file attachments
@@ -51,3 +51,5 @@ The browser version supports screen sharing during one-to-one video calls where 
 Each signed-in browser sends an online-presence heartbeat. Both people must remain signed in with the VicPro page open to receive calls. The call connection also needs to finish connecting before a call can start.
 
 Private message attachments support the common document, image, audio and video types allowed by the bucket, up to 50 MB per file on the Supabase Free plan. Files larger than 6 MB use resumable uploads and announce progress. Recipients refresh the conversation when the attachment metadata arrives. Files larger than 50 MB must be compressed or require a different storage plan.
+
+The Home screen includes navigation to Messages, Contacts, Call history, Settings, and the Grok-powered VicPro Assistant. Press Escape while Settings is open to return Home. Sound previews have a Stop sound preview control.

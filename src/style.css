@@ -40,6 +40,72 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .auth-social button{width:100%;padding:11px 12px;border:1px solid #354462;border-radius:8px;background:#182642;color:#e2e9fb;text-align:left;font-size:12px}
 .auth-social button:hover,.auth-social button:focus-visible{background:#25375d;outline:2px solid #94a8ff;outline-offset:2px}
 .auth-card .switcher button:focus-visible,.settings-panel button:focus-visible,.settings-panel select:focus-visible,.settings-panel input:focus-visible{outline:2px solid #aebcff;outline-offset:2px}
+
+/* Home dashboard, AI assistant and accessible settings controls. */
+.home-dashboard,.assistant-panel{width:100%;max-width:1040px;min-height:0;margin:0 auto;padding:24px;background:#101a30;border:1px solid #26334c;border-radius:14px;color:#e7edf9;overflow:auto}
+.home-welcome{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:22px}
+.home-welcome h3,.assistant-header h3{margin:5px 0 6px;font:700 21px Manrope;color:#f0f4ff}
+.home-welcome p,.assistant-header p{margin:0;color:#98a7c1;font-size:12px;line-height:1.6}
+.home-vicpro-id{display:grid;gap:4px;min-width:130px;padding:11px 14px;background:#0b1428;border:1px solid #344362;border-radius:10px}
+.home-vicpro-id small{font-size:10px;color:#92a1bd}
+.home-vicpro-id b{font-size:14px;color:#c7d2ff}
+.home-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 22px}
+.home-action{display:flex;align-items:center;gap:14px;min-height:80px;padding:16px;text-align:left;border:1px solid #344362;border-radius:11px;background:#15213a;color:#eef2ff}
+.home-action:hover,.home-action:focus-visible{background:#202f50;border-color:#aebcff;outline:2px solid #aebcff;outline-offset:2px}
+.home-action>svg{width:24px;height:24px;flex-shrink:0;color:#aebcff}
+.home-action span{display:grid;gap:5px;min-width:0}
+.home-action b{font-size:13px}
+.home-action small{font-size:11px;line-height:1.5;color:#9caac3}
+.home-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.home-list{min-width:0;padding:16px;background:#0c1529;border:1px solid #26334c;border-radius:11px}
+.home-list-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.home-list-heading h3{margin:0;font:700 13px Manrope;color:#e9efff}
+.home-list-heading button{background:transparent;color:#b9c7ff;text-decoration:underline;font-size:11px}
+.home-contact-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #273650}
+.home-contact-name{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere;font-size:12px;color:#e9efff}
+.home-contact-name small{font-size:10px;color:#8f9fba}
+.home-contact-row .primary{padding:8px 10px;white-space:nowrap}
+.home-list>.muted{font-size:11px;line-height:1.6;color:#91a0bb}
+.settings-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin:0 0 16px}
+.settings-heading>div{min-width:0;flex:1}
+.settings-heading .muted{font-size:12px;color:#92a1bd;line-height:1.6;margin:5px 0 0}
+.secondary-action,.stop-preview-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 13px;background:#263454;border:1px solid #53688f;border-radius:9px;color:#f0f4ff;font-size:12px;font-weight:700}
+.secondary-action:hover,.stop-preview-button:hover,.secondary-action:focus-visible,.stop-preview-button:focus-visible{outline:2px solid #aebcff;outline-offset:2px;background:#34486d}
+.secondary-action svg{width:16px;height:16px}
+.stop-preview-button{margin:0 0 12px;background:#543047;border-color:#87506d}
+.assistant-panel{display:flex;flex-direction:column;gap:12px;max-width:900px}
+.assistant-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.assistant-header h3{margin:0 0 3px}
+.assistant-note,.assistant-disclaimer{margin:0;font-size:11px;line-height:1.6;color:#9baac4}
+.assistant-transcript{display:flex;flex:1;min-height:220px;max-height:48vh;overflow:auto;flex-direction:column;gap:11px;padding:14px;background:#0b1428;border:1px solid #293956;border-radius:10px}
+.assistant-welcome{display:grid;gap:5px;color:#dfe7fa;font-size:12px}
+.assistant-welcome span{color:#99a8c3;font-size:11px}
+.assistant-message{max-width:88%;padding:10px 12px;border-radius:10px;background:#172542;color:#e9efff}
+.assistant-user{align-self:flex-end;background:#283d67}
+.assistant-reply{align-self:flex-start}
+.assistant-message b{display:block;margin-bottom:5px;font-size:10px;color:#c8d4f8}
+.assistant-message p{margin:0;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-thinking{margin:0;color:#bdcaff;font-size:11px}
+.assistant-composer{display:grid;gap:8px}
+.assistant-composer label{font-size:12px;font-weight:700;color:#e7edf9}
+.assistant-composer textarea{width:100%;resize:vertical;min-height:76px;padding:12px;border:1px solid #405476;border-radius:9px;background:#0b1428;color:#f2f5ff;font:inherit;font-size:12px;line-height:1.5}
+.assistant-composer textarea:focus-visible{outline:2px solid #aebcff;outline-offset:2px}
+.assistant-composer-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.assistant-composer-actions small{font-size:10px;color:#95a4c0}
+.assistant-composer-actions .primary{display:inline-flex;align-items:center;gap:7px}
+.assistant-composer-actions .primary svg{width:15px;height:15px}
+.settings-heading .secondary-action{flex-shrink:0}
+@media(max-width:640px){
+ .home-dashboard,.assistant-panel{padding:15px}
+ .home-welcome{flex-direction:column}
+ .home-action-grid,.home-lists{grid-template-columns:minmax(0,1fr)}
+ .settings-heading{flex-direction:column;align-items:stretch}
+ .settings-heading .secondary-action{align-self:flex-start}
+ .assistant-transcript{max-height:44vh}
+ .assistant-message{max-width:96%}
+ .assistant-composer-actions{align-items:flex-start;flex-direction:column}
+}
+
 .settings-panel{max-width:900px;height:100%;overflow:auto;padding:26px;background:#101a30;border:1px solid #26334c;border-radius:14px}
 .settings-panel h3{font:700 18px Manrope;margin:0 0 8px}
 .settings-panel>.muted{font-size:12px;color:#92a1bd;line-height:1.6;margin:0 0 22px}

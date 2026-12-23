@@ -84,7 +84,7 @@ The first release is for VicPro-to-VicPro internet calls. Both participants must
 
 The client checks a short-lived online-presence heartbeat before attempting a call and speaks whether the other VicPro account is online/reachable or offline/unreachable. The heartbeat refreshes every 20 seconds; the server considers a user reachable only when the last update is within 60 seconds. Signing out marks the account offline immediately. The app also announces incoming calls, answered/rejected calls, no-answer timeouts and connection failures. A "no VicPro account found" result is not a carrier "number out of service" check.
 
-Call media currently uses a public STUN server. TURN relay is not provisioned, so calls may fail on some restrictive networks. The one-computer second-window test is intended to verify registration, messaging, ringtone, answer/decline flows and basic voice/video devices. The local ringtone simulation is only an alert-control test; it does not connect a second caller.
+Call media now requests short-lived STUN/TURN credentials from the deployed turn-credentials Edge Function. Add XIRSYS_IDENT, XIRSYS_SECRET, and XIRSYS_CHANNEL under Supabase Dashboard → Edge Functions → Secrets to activate the relay. Until those secrets are set, the app falls back to public STUN and some networks can still fail. See docs/AI_ASSISTANT_CALLS_AND_SOCIAL_LOGIN.md for setup. The one-computer second-window test is intended to verify registration, messaging, ringtone, answer/decline flows and basic voice/video devices. The local ringtone simulation is only an alert-control test; it does not connect a second caller.
 
 Screen sharing is available during a one-to-one video call, using the device/browser screen picker. The S shortcut toggles sharing. Ordinary mobile/landline calling, PSTN routing, emergency calling and SMS require a contracted telecom provider and budget; they are not part of this free preview.
 
@@ -99,3 +99,8 @@ Before claiming full accessibility support, test the packaged application with W
 Row-level security and security-definer helper functions are configured with restricted grants. This does not replace end-to-end encryption or an independent security review. Chat contents are not yet end-to-end encrypted. The project is a test preview, not a public production messaging or telephony service.
 
 Before a public launch, complete end-to-end encryption design/review, TURN provisioning, account recovery, anti-abuse controls/CAPTCHA, block/report tools, data export/deletion, privacy and terms documentation, monitoring, backups, and real-network QA.
+
+
+## External services and social sign-in
+
+Google, Microsoft and Apple sign-in buttons are already connected to Supabase Auth in the client. Their external OAuth applications and client credentials must still be configured. Follow the exact callback URLs, provider registration steps, Xirsys TURN setup, and Grok API key setup in docs/AI_ASSISTANT_CALLS_AND_SOCIAL_LOGIN.md.
