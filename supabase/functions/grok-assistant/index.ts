@@ -45,16 +45,6 @@ Deno.serve(async (request: Request) => {
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) return jsonResponse({ error: "Your VicPro sign-in has expired. Sign in again." }, 401);
 
-    const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
-    let secretKeys: Record<string, string> = {};
-    try { secretKeys = secretKeysRaw ? JSON.parse(secretKeysRaw) : {}; } catch { secretKeys = {}; }
-    const serviceRoleKey =
-      secretKeys.default ||
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!serviceRoleKey) {
-      return jsonResponse({ error: "The assistant usage counter is not configured on the server." }, 500);
-    }
-
     const body = await request.json().catch(() => null);
     if (!body || !Array.isArray(body.messages)) return jsonResponse({ error: "Send a message to the assistant first." }, 400);
 
@@ -69,31 +59,6 @@ Deno.serve(async (request: Request) => {
 
     if (!messages.length || messages[messages.length - 1].role !== "user") {
       return jsonResponse({ error: "The latest message must be a non-empty user message." }, 400);
-    }
-
-    // New Supabase secret keys must be sent in the apikey header only.
-    // Legacy service_role JWTs also accept the Authorization bearer header.
-    const quotaHeaders: Record<string, string> = {
-      "apikey": serviceRoleKey,
-      "Content-Type": "application/json",
-    };
-    if (!serviceRoleKey.startsWith("sb_secret_")) {
-      quotaHeaders["Authorization"] = "Bearer " + serviceRoleKey;
-    }
-    const quotaResponse = await fetch(supabaseUrl + "/rest/v1/rpc/consume_ai_assistant_request", {
-      method: "POST",
-      headers: quotaHeaders,
-      body: JSON.stringify({ p_user_id: userData.user.id }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-    });
-    const remaining = await quotaResponse.json().catch(() => null);
-    if (!quotaResponse.ok || typeof remaining !== "number") {
-      console.error("AI usage quota check failed", quotaResponse.status);
-      return jsonResponse({ error: "VicPro could not check the assistant usage limit. Please try again." }, 503);
-    }
-    if (remaining === -1) {
-      return jsonResponse({ code: "DAILY_LIMIT_REACHED", error: "You have reached the current limit of 20 AI assistant requests for today. Please try again tomorrow." }, 429);
     }
 
     const systemPrompt = [
@@ -149,7 +114,7 @@ Deno.serve(async (request: Request) => {
         : "";
     if (!reply.trim()) return jsonResponse({ error: "The VicPro AI Assistant returned an empty answer. Please try again." }, 502);
 
-    return jsonResponse({ reply: reply.trim(), remainingToday: remaining });
+    return jsonResponse({ reply: reply.trim() });
   } catch (error) {
     console.error("VicPro AI Assistant request failed", error);
     return jsonResponse({ error: "The VicPro AI Assistant could not connect to Groq. Please check your internet connection and try again." }, 502);
