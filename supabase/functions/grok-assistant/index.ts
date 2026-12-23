@@ -26,7 +26,7 @@ Deno.serve(async (request: Request) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  const groqKey = Deno.env.get("GROQ_API_KEY");
+  const groqKey = (Deno.env.get("GROQ_API_KEY") || "").trim().replace(/^["\']|["\']$/g, "");
   const model = Deno.env.get("GROQ_MODEL") || "openai/gpt-oss-120b";
 
   if (!supabaseUrl || !supabaseKey) return jsonResponse({ error: "The assistant service is not configured correctly." }, 500);
@@ -126,6 +126,13 @@ Deno.serve(async (request: Request) => {
     const result = await upstream.json().catch(() => null);
     if (!upstream.ok) {
       console.error("Groq request failed", upstream.status, result?.error?.type || result?.error?.code || "upstream error");
+      if (upstream.status === 401) {
+        console.error("Groq authentication failed (401). Replace GROQ_API_KEY in Supabase function secrets.");
+        return jsonResponse({
+          code: "GROQ_AUTH_FAILED",
+          error: "Groq rejected the saved API key. Replace GROQ_API_KEY in Supabase Function Secrets with an active key from your GroqCloud account, save it, and try again.",
+        }, 503);
+      }
       const status = upstream.status === 429 ? 429 : 502;
       return jsonResponse({
         error: upstream.status === 429
