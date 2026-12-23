@@ -525,3 +525,5 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
 .group-manager-section .group-manager-actions button{min-height:40px}
 @media(max-width:760px){.group-overview-grid{grid-template-columns:1fr}.group-card-grid{grid-template-columns:1fr}.group-directory-heading{align-items:stretch;flex-direction:column}.group-search-field{width:100%}.group-notification-card{align-items:stretch;flex-direction:column}.group-notification-card .settings-toggle{width:100%}.group-manager-sections{grid-template-columns:1fr}}
 @media(max-width:560px){.groups-hero{align-items:flex-start;flex-direction:column;padding:17px}.groups-create-button{align-self:flex-start}}
+
+.group-avatar{display:grid;place-items:center;background:#293d62;color:#d1dcff}.group-avatar svg{width:22px;height:22px}.group-conversation-note{display:block;margin:3px 0 6px;color:#aebbd4;font-size:10px;line-height:1.45}
