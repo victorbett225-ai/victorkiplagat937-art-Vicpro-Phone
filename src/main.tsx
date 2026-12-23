@@ -10,6 +10,7 @@ if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || wi
   });
 }
 
+// Installable browser sessions use this worker for the app shell and future Web Push alerts.
 class AppRenderErrorBoundary extends React.Component<React.PropsWithChildren, { hasError: boolean }> {
   state = { hasError: false };
 
