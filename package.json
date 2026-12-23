@@ -9,8 +9,8 @@
     "build": "tsc -b && vite build && tsc -p electron/tsconfig.json",
     "start": "electron .",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
-    "android:prepare": "npm run build && cap add android && node scripts/prepare-android.mjs && cap sync android",
-    "android:apk": "npm run android:prepare && cd android && gradlew assembleDebug"
+    "android:prepare": "cap add android && node scripts/prepare-android.mjs && cap sync android",
+    "android:apk": "npm run build && npm run android:prepare && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.89.0",
@@ -69,4 +69,4 @@
       "include": "build/installer.nsh"
     }
   }
-}\n
+}
