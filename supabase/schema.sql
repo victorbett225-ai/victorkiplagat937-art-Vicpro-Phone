@@ -12,6 +12,7 @@ create table if not exists public.profiles (
  phone text unique,
  avatar_url text,
  vicpro_id text unique,
+ preferred_language text check (preferred_language is null or preferred_language = any (array['en','sw','fr','es','de','nl','fi']::text[])),
  created_at timestamptz not null default now()
 );
 
