@@ -956,7 +956,7 @@ const receiptChannel=supabase.channel('message-receipts:'+active.id)
  peer.oniceconnectionstatechange=()=>{
   if(peer.iceConnectionState==='failed'){
    setCallState('Network connection failed.');
-   setError('Call signalling succeeded, but the network could not connect the audio streams. The current service has STUN only and no TURN relay.');
+   setError('Call signalling succeeded, but the network could not connect the audio streams. Check that Metered TURN is configured in Supabase, then try again.');
   }else if(peer.iceConnectionState==='disconnected'){
    setCallState('Network interrupted. Trying to reconnect…');
   }
@@ -979,12 +979,12 @@ async function getCallIceServers():Promise<RTCIceServer[]>{
  try{
   const {data,error}=await supabase.functions.invoke('turn-credentials');
   if(error||!Array.isArray(data?.iceServers)||!data.iceServers.length){
-   setAnnouncement('The secure call relay is not configured yet. VicPro is trying a direct connection; if there is no sound, the Xirsys relay details still need to be added in Supabase.');
+   setAnnouncement('The Metered call relay is not configured yet. VicPro is trying a direct connection; some networks may still prevent audio until the Metered settings are added in Supabase.');
    return directIceServers;
   }
   return data.iceServers as RTCIceServer[];
  }catch{
-  setAnnouncement('The secure call relay could not be reached. VicPro is trying a direct connection.');
+  setAnnouncement('The Metered call relay could not be reached. VicPro is trying a direct connection.');
   return directIceServers;
  }
 }

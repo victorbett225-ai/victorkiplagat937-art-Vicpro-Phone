@@ -31,7 +31,7 @@ The VicPro Phone Supabase project is provisioned on the Free plan and the core d
 - Windows tray notifications continue only while VicPro Phone remains running in the tray. Full quit, Windows shutdown, or closing the browser session stops the live connection; remote push delivery after a full quit is not implemented.
 - User-selected sounds and uploaded audio are stored locally per device/browser and do not automatically synchronize to other devices.
 - The app has not yet been tested by the owner with actual Narrator, NVDA or JAWS.
-- Audio/video calls have not been verified on multiple external networks. The app currently uses STUN only; no TURN relay is provisioned.
+- Audio/video calls have not yet been verified on multiple external networks. Metered TURN is integrated through the authenticated Supabase Edge Function, but the owner must add METERED_APP_NAME and METERED_TURN_API_KEY before relay testing can begin.
 - Ordinary mobile/landline/PSTN calling is not implemented. A phone number can be used as a VicPro contact identifier when stored on an account, but this client does not place carrier calls or query whether a carrier number is out of service. An ordinary Gmail address is not independently callable; the recipient must have a VicPro Phone account. Google Meet interoperability is not implemented.
 - Group calls are not implemented. Screen sharing has been added for video calls but requires owner testing on actual Windows hardware and browser screen-picker permissions.
 - The installer is unsigned and may trigger Windows SmartScreen; a trusted signing identity or Microsoft Store distribution is needed to improve publisher verification.

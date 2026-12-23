@@ -2,27 +2,30 @@
 
 This guide covers the remaining owner-only settings for the new call relay, the Grok assistant, and Google, Microsoft, and Apple login. Do not put passwords, OAuth client secrets, Apple private keys, or API keys in GitHub, the app source, an installer, a chat message, or a public environment file.
 
-## 1. Activate reliable voice/video calling (TURN relay)
+## 1. Activate reliable voice/video calling (Metered TURN relay)
 
-The calling code now asks the Supabase Edge Function named turn-credentials for temporary TURN credentials. TURN gives browsers a relay path when a direct network connection cannot be made. The function is deployed and requires a signed-in user, but it deliberately falls back to STUN until the Xirsys values below are supplied.
+The calling code asks the authenticated Supabase Edge Function named `turn-credentials` for the ICE server list. The function contacts Metered from the server, so the Metered credential-scoped API key is not included in the website or Windows installer. The app tries a direct STUN connection if Metered is not yet configured; some networks will still fail until TURN is active.
 
-1. Open Xirsys at https://www.xirsys.com/ and sign in or create an account.
-2. In the Xirsys dashboard, open Connect and create a channel for the application, for example vicpro-phone. Select that channel.
-3. Find the Xirsys account/API identity and secret shown for API access. Keep the secret private.
-4. Open the Supabase project VicPro-Phone-Backend.
-5. Select Edge Functions, then Secrets.
-6. Add these three secrets, each as its own Key and Value:
+1. Create a Metered account at https://dashboard.metered.ca/. Choose the free TURN plan for initial testing. The current free allowance is 500 MB of TURN traffic per month (ingress plus egress), with global TURN access and no credit card required. This is a small test allowance, not unlimited calling. Check the live pricing page before inviting more users: https://www.metered.ca/pricing.
+2. In the Metered dashboard, open **TURN Server & SFU → Credentials**.
+3. Choose **Create Credential**. Give it the label `VicPro-Phone`. If a region choice is offered, leave the default/global option for initial testing.
+4. After creating it, open **Get credential** for that row and choose **Show API Key**. Copy the credential's API key. Do not copy the Metered account-wide Secret Key from Developers.
+5. Open **Developers** in Metered and copy the app domain. For example, if the domain is `myapp.metered.live`, the app name is only `myapp`.
+6. Open the Supabase project **VicPro-Phone-Backend** → **Edge Functions** → **Secrets**:
+   https://supabase.com/dashboard/project/xymfeqnmostkwfhdqufm/functions/secrets
+7. Add these two secrets as separate entries:
 
    | Key | Value |
    | --- | --- |
-   | XIRSYS_IDENT | Your Xirsys API identity |
-   | XIRSYS_SECRET | Your Xirsys API secret |
-   | XIRSYS_CHANNEL | The exact channel name you created |
+   | `METERED_APP_NAME` | Your Metered subdomain only, without `.metered.live` |
+   | `METERED_TURN_API_KEY` | The API key from that TURN credential's **Get credential → Show API Key** panel |
 
-7. Save the secrets. Supabase makes Edge Function secrets available to deployed functions without another app build.
-8. Sign into VicPro Phone on two separate devices or networks. Test a voice call first, then a video call. Both users must remain signed in and online while testing.
+8. Save the secrets. You do not need to build or reinstall VicPro just to add secrets; Supabase makes saved Edge Function secrets available to deployed functions.
+9. Wait up to two minutes after creating a new Metered credential for it to propagate. Then sign in to VicPro Phone on two separate devices/networks. Test a voice call first, then a video call.
 
-The relay function issues short-lived credentials; it does not expose your Xirsys account secret to the browser. If the secrets are missing or invalid, the app reports that it is trying a direct connection. Some restrictive networks will still fail until TURN is activated. TURN improves connectivity but cannot guarantee every network will work. Review Xirsys usage and its current plan/limits in your own account.
+The Edge Function requests the full ICE server array from Metered using the credential-scoped API key and returns it to signed-in VicPro clients. It does not expose the key to the browser. Do not paste the key into chat, GitHub, or app source code. Metered documents the API key as scoped to one TURN credential; this is different from its account-wide Developers Secret Key. If the service rejects the key, re-open that credential's **Get credential** panel and copy its API key again.
+
+TURN gives WebRTC another route when a direct peer-to-peer path is blocked or unreliable. It improves the chance of connecting, but cannot guarantee every carrier, firewall, device or network will work. Test from two different internet connections. Review Metered usage and plan limits before wider rollout.
 
 ## 2. Activate VicPro Assistant (Grok)
 
@@ -138,7 +141,7 @@ The first sign-in with a provider may create a new Supabase user. If that person
 ## What has already been deployed
 
 - mark_conversation_read database function: updates read receipts when a recipient opens a conversation. It runs with invoker privileges and the existing conversation RLS policies.
-- turn-credentials Edge Function: authenticated, short-lived Xirsys TURN credentials. Requires the three Xirsys secrets above.
+- turn-credentials Edge Function: authenticated Metered TURN relay lookup. Requires METERED_APP_NAME and METERED_TURN_API_KEY in Supabase Edge Function Secrets.
 - grok-assistant Edge Function: authenticated Grok Responses API proxy. It requires XAI_API_KEY and enforces the current per-account daily request limit.
 - The app has the Home screen, Settings Escape/Back to Home controls, stoppable sound previews, and the AI Assistant screen.
 
