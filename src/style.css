@@ -144,3 +144,24 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .message-menu-media select{min-height:32px;width:100%;padding:5px;border:1px solid #52658e;border-radius:6px;background:#17233d;color:#eef2ff}
 .attachment-summary{color:#c2cde6;font-size:11px}
 .conversation-head .conversation-email{font-size:11px;color:#c2d0f7;overflow-wrap:anywhere}
+
+/* Contact invitation, forwarding, and searchable message-reaction controls. */
+.contact-invite-panel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 18px;background:#17243e;border-bottom:1px solid #405174;color:#eef2ff}
+.contact-invite-panel>div{display:grid;gap:4px;flex:1;min-width:180px}
+.contact-invite-panel small{font-size:11px;color:#c2d0f7;overflow-wrap:anywhere}
+.forwarded-message-label{display:block;margin-bottom:5px;font-size:10px;color:#c2d0f7;font-style:italic}
+.message-more-emojis{display:grid;gap:7px;padding:8px;margin-top:6px;border-top:1px solid #3a4a6b}
+.message-more-emojis label{font-size:11px;color:#d1dcf7}
+.message-more-emojis input{min-height:34px;width:100%;padding:6px 8px;border:1px solid #52658e;border-radius:6px;background:#17233d;color:#eef2ff}
+.message-more-emojis-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;max-height:240px;overflow:auto}
+.message-more-emojis-grid button{display:flex;align-items:center;gap:5px;min-height:34px;padding:5px 6px;border-radius:6px;background:#17233d;color:#eef2ff;text-align:left}
+.message-more-emojis-grid button:focus-visible{outline:3px solid #f5cf67;outline-offset:2px}
+.message-more-emojis-grid button span{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.contact-confirm-dialog,.forward-dialog{display:grid;gap:10px}
+.contact-confirm-dialog>label,.forward-dialog>label{font-size:12px;font-weight:650;color:#e2eaff}
+.contact-confirm-dialog>input,.forward-dialog>input{width:100%;min-height:38px;padding:8px 10px;border:1px solid #52658e;border-radius:7px;background:#0b1428;color:#eef2ff}
+.forward-preview{max-height:86px;overflow:auto;padding:8px 10px;border-left:3px solid #aabaff;background:#17233d;color:#dce5fb;font-size:12px}
+.forward-recipient-list{display:grid;gap:6px;max-height:42vh;overflow:auto}
+.forward-recipient-list button{display:grid;gap:3px;width:100%;padding:9px 11px;border-radius:7px;background:#202e4b;color:#eef2ff;text-align:left}
+.forward-recipient-list button:focus-visible{outline:3px solid #f5cf67;outline-offset:2px}
+.forward-recipient-list small{font-size:10px;color:#c2d0f7}
