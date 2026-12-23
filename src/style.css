@@ -291,3 +291,79 @@ button:disabled{cursor:not-allowed;opacity:.55}
  .conversation-head{gap:5px;padding:7px}
  .conversation-head .avatar{width:32px;height:32px}
 }
+
+/* Account menu, new-chat workflow, and profile/privacy panels. */
+.account-menu{
+ width:310px;
+ max-width:calc(100vw - 24px);
+ max-height:min(72vh,640px);
+ overflow-y:auto;
+ overscroll-behavior:contain;
+}
+.account-menu button{min-height:42px;line-height:1.35}
+.account-menu button:focus-visible{outline:3px solid #c4d1ff;outline-offset:-3px}
+.new-chat-panel{
+ width:100%;
+ max-width:880px;
+ height:100%;
+ min-height:0;
+ overflow:auto;
+ padding:24px;
+ background:#101a30;
+ border:1px solid #26334c;
+ border-radius:14px;
+}
+.new-chat-search{
+ margin:14px 0 22px;
+ padding:18px;
+ border:1px solid #2d3e5e;
+ border-radius:12px;
+ background:#121f38;
+}
+.new-chat-search>label{
+ display:block;
+ margin-bottom:10px;
+ color:#eff3ff;
+ font-size:14px;
+ font-weight:700;
+}
+.new-chat-search .searchbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.new-chat-search .searchbar input{
+ flex:1 1 260px;
+ min-width:0;
+ padding:12px;
+ background:#0b1428;
+ border:1px solid #405477;
+ border-radius:9px;
+ color:#f2f5ff;
+}
+.new-chat-search .searchbar button{min-height:44px}
+.new-chat-results h4{margin:0 0 12px;color:#eef2ff;font-size:14px}
+.new-chat-results .contact-row{border-bottom:1px solid #293955;padding:12px 2px}
+.new-chat-panel input:focus-visible,.profile-panel input:focus-visible{outline:3px solid #afc0ff;outline-offset:2px}
+.profile-panel .settings-row input{
+ min-width:200px;
+ max-width:100%;
+ padding:10px;
+ background:#0b1428;
+ border:1px solid #405477;
+ border-radius:8px;
+ color:#f2f5ff;
+}
+.profile-panel .settings-row>span,.profile-panel .settings-row>strong{color:#eef2ff;overflow-wrap:anywhere}
+.privacy-information{
+ margin-top:20px;
+ padding:18px;
+ border:1px solid #2d3e5e;
+ border-radius:12px;
+ background:#121f38;
+ color:#e4ebfb;
+}
+.privacy-information h4{margin:0 0 10px;font-size:14px}
+.privacy-information p{margin:9px 0;color:#aab7d0;font-size:12px;line-height:1.7}
+@media(max-width:720px){
+ .new-chat-panel{padding:16px}
+ .new-chat-search{padding:14px}
+ .new-chat-search .searchbar button{width:100%}
+ .account-menu{right:0;max-height:70vh}
+}

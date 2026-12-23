@@ -104,3 +104,14 @@ Before a public launch, complete end-to-end encryption design/review, TURN provi
 ## External services and social sign-in
 
 Google, Microsoft and Apple sign-in buttons are already connected to Supabase Auth in the client. Their external OAuth applications and client credentials must still be configured. Follow the exact callback URLs, provider registration steps, Metered TURN setup, and Grok API key setup in docs/AI_ASSISTANT_CALLS_AND_SOCIAL_LOGIN.md.
+
+
+## Account menu, new chat and accessibility
+
+The Account menu contains Start a new chat, Create a new group, VicPro AI Assistant, notification and sound settings, mute/unmute notifications, Profile and privacy, spoken-guidance controls, keyboard help, installation (web only) and sign out.
+
+Start a new chat matches saved contact names locally and can look up an exact email address, international phone number or VicPro ID against registered VicPro accounts. Choosing a person opens the standard conversation workspace, which contains text messages, emoji, file attachments, voice notes and one-to-one voice/video call controls.
+
+VicPro uses modifier-based Ctrl+Alt shortcuts only. Plain letter keys are not intercepted so they remain available to NVDA Browse Mode and text entry. The shortcut guide lists only active combinations. Notification mute and spoken-guidance preferences are saved on this device; they do not yet synchronize across devices.
+
+Profile and privacy currently lets the signed-in user change their display name, view their email and VicPro ID, and read clear information about the current privacy limitations. It does not claim end-to-end encryption; messages are stored by the Supabase backend and protected with account/conversation permissions.

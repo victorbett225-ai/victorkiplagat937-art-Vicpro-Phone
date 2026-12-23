@@ -94,3 +94,14 @@ Outgoing message status distinguishes Sent, Delivered, and Read. In group conver
 The Windows desktop app can start when you sign in to Windows and stay connected in the notification area after you close the main window with X. Use the VicPro Phone tray menu to turn automatic startup on or off. The app can receive incoming-call signals while it is hidden in the tray, and its ringtone is allowed to play while the window is hidden. Enable Windows notifications in VicPro Settings if you also want a Windows notification that can reopen the call screen.
 
 The computer must be awake, connected to the internet, signed in to Windows, and the VicPro Phone background process must still be running. Choosing **Quit VicPro Phone**, signing out of Windows, shutting down, sleeping the computer, or losing the internet connection stops live call delivery. Receiving calls after a full quit or while the computer is asleep requires a separate server push-notification service; that service is not configured in this build.
+
+
+## Account menu, new chat and keyboard shortcuts
+
+The Account menu is the home for group creation, VicPro AI Assistant, notification/sound settings and mute, profile/privacy information, spoken guidance, keyboard help, installation and sign-out.
+
+Start a new chat accepts a saved contact name, email address, international phone number or VicPro ID. Saved names are matched against the signed-in user's local address book. Exact email, phone and VicPro ID lookups are checked against registered VicPro accounts. Selecting Start chat opens the regular conversation composer, which includes text, emoji, attachments, voice notes and one-to-one voice/video call controls.
+
+Plain single-letter shortcuts are not registered. VicPro uses Ctrl+Alt combinations so ordinary letters remain available to NVDA Browse Mode and text entry. F1 or Ctrl+/ opens keyboard help. Escape closes the Account menu, new-chat/profile/settings pages and transient panels. The incoming/active-call dialog retains its own Escape and focus-trap behavior.
+
+Notification mute and spoken-guidance preferences are stored locally on each device/browser and do not currently synchronize across devices. Profile editing changes the signed-in user's own public display name. The privacy panel explains that the current release is not end-to-end encrypted.
