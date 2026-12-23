@@ -1012,7 +1012,7 @@ async function playOfflineCallTone(contactName:string){
  function speakStatus(message:string){
  setAnnouncement(message);
  if(!spokenFeedback||typeof window==='undefined'||!('speechSynthesis' in window))return;
- const callAvailabilityOnly=/\\b(?:is|are)\\s+(?:currently\\s+)?(?:online|offline|unavailable)\\b/i.test(message);
+ const callAvailabilityOnly=/\b(?:is|are)\s+(?:currently\s+)?(?:online|offline|unavailable)\b/i.test(message);
  if(!callAvailabilityOnly)return;
  try{
   window.speechSynthesis.cancel();
