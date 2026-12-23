@@ -409,3 +409,19 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
 .settings-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;background:#18243c;border:1px solid #394c6c;border-radius:10px;padding:14px;margin:8px 0;color:#f4f6ff}
 .settings-toggle span{display:flex;flex-direction:column;gap:4px}.settings-toggle small{color:#bac6df}
 .settings-toggle strong{min-width:52px;text-align:center;padding:6px 10px;border-radius:20px;background:#2b3c5e}
+
+
+/* VicPro Phone 0.3.0 AI menu, emoji picker and keyboard focus. */
+.assistant-menu-panel{display:flex;flex-direction:column;gap:18px}
+.assistant-menu-actions{display:grid;gap:12px}
+.assistant-menu-option{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;padding:18px 20px;background:#15223a;border:1px solid #344766;border-radius:14px;text-align:left}
+.assistant-menu-option span:first-child{display:grid;gap:6px}
+.assistant-menu-option small{color:#bac6df;line-height:1.5}
+.assistant-menu-option>span:last-child{font-weight:700;color:#c6d0ff;white-space:nowrap}
+.assistant-menu-option:hover,.assistant-menu-option:focus-visible{background:#223352;outline:3px solid #d9e0ff;outline-offset:3px}
+.assistant-emoji-tools{position:relative;display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.assistant-emoji-picker{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border:1px solid #394b69;border-radius:10px;background:#111b31}
+.assistant-emoji-picker button{min-width:38px;min-height:38px;border-radius:8px;background:#20304b;font-size:21px}
+.assistant-emoji-picker button:hover,.assistant-emoji-picker button:focus-visible{outline:3px solid #d9e0ff;outline-offset:2px;background:#34496d}
+.assistant-panel .assistant-header .secondary-action{white-space:nowrap}
+@media(max-width:700px){.assistant-menu-option{align-items:flex-start;padding:15px}.assistant-menu-option>span:last-child{font-size:13px}}

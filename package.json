@@ -1,8 +1,8 @@
 {
   "name": "vicpro-phone",
-  "version": "0.2.9",
+  "version": "0.3.0",
   "private": true,
-  "description": "Accessible messaging, internet voice/video and mobile installation for VicPro Phone",
+  "description": "Accessible messaging, internet voice/video and Android installation for VicPro Phone",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
