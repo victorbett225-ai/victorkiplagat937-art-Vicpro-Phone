@@ -145,7 +145,18 @@ function createWindow() {
       writeStartupLog('Main window hidden to tray; call and message connection remains active');
     }
   });
-  win.webContents.on('did-finish-load', () => flushAuthCallbacks(win));
+  const windowCreatedAt = Date.now();
+  win.webContents.on('dom-ready', () => writeStartupLog('Main document DOM ready after ' + (Date.now() - windowCreatedAt) + ' ms'));
+  win.webContents.on('ready-to-show', () => writeStartupLog('Main window ready to display after ' + (Date.now() - windowCreatedAt) + ' ms'));
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3) {
+      writeStartupLog('Main document failed to load (' + errorCode + '): ' + errorDescription + ' — ' + validatedURL);
+    }
+  });
+  win.webContents.on('did-finish-load', () => {
+    writeStartupLog('Main document finished loading after ' + (Date.now() - windowCreatedAt) + ' ms');
+    flushAuthCallbacks(win);
+  });
   win.webContents.on('render-process-gone', (_event, details) => {
     writeStartupLog('Renderer process exited', details);
     if (!win.isDestroyed()) {
@@ -269,9 +280,12 @@ if (!hasSingleInstanceLock) {
       app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
     }
     createAppMenu();
-    createTray();
-    ensureWindowsShortcuts();
     createWindow();
+    // Let the main window begin rendering before creating the tray icon and repairing shortcuts.
+    setTimeout(() => {
+      createTray();
+      ensureWindowsShortcuts();
+    }, 0);
     app.on('activate', showMainWindow);
   }).catch((error) => {
     showStartupError('VicPro Phone could not start', error);
