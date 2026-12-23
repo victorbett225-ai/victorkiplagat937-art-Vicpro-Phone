@@ -284,10 +284,10 @@ if (!hasSingleInstanceLock) {
     const firstWindow = createWindow();
     // The first screen must become visible before tray and shortcut maintenance runs.
     firstWindow.once('ready-to-show', () => {
-      setTimeout(() => {
-        createTray();
-        ensureWindowsShortcuts();
-      }, 1200);
+      // Repair only missing shortcuts after the window is visible; this is fast on normal launches.
+      ensureWindowsShortcuts();
+      // Tray creation is not needed for the first screen, so leave it until just after launch.
+      setTimeout(() => createTray(), 1200);
     });
     app.on('activate', showMainWindow);
   }).catch((error) => {
