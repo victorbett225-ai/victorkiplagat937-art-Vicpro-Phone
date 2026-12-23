@@ -79,3 +79,18 @@ The startup fallback and React error boundary display an understandable message 
 ## Message context menu
 
 Each message has one compact **Open message context menu** button. Open it to find Reply to message, Copy message, React to message, and attachment actions. Audio and video playback controls, playback speed, and attachment download links are kept inside that menu rather than displayed beneath every message. Press Escape to close the menu and return focus to its button. Arrow keys move between menu actions.
+
+
+## Message actions and contacts
+
+Open a message's **Message options** menu to Reply, Copy, Forward, React, Download file or media, or Delete for me. Messages you sent also include Delete for everyone. View-once media cannot be downloaded or forwarded. The reaction chooser has eight quick reactions and a ninth **More emojis** choice with a searchable emoji list. The Up and Down Arrow keys move through the list.
+
+When you open a new direct conversation, VicPro Phone offers to add that person to Contacts. The prompt shows their name and email address. You can save without a phone number or add a phone number separately. A phone number is only included in your saved-contact details when you choose the option to include it.
+
+Outgoing message status distinguishes Sent, Delivered, and Read. In group conversations, VicPro reports how many recipients have read or received the message.
+
+## Incoming calls while VicPro is in the background
+
+The Windows desktop app can start when you sign in to Windows and stay connected in the notification area after you close the main window with X. Use the VicPro Phone tray menu to turn automatic startup on or off. The app can receive incoming-call signals while it is hidden in the tray, and its ringtone is allowed to play while the window is hidden. Enable Windows notifications in VicPro Settings if you also want a Windows notification that can reopen the call screen.
+
+The computer must be awake, connected to the internet, signed in to Windows, and the VicPro Phone background process must still be running. Choosing **Quit VicPro Phone**, signing out of Windows, shutting down, sleeping the computer, or losing the internet connection stops live call delivery. Receiving calls after a full quit or while the computer is asleep requires a separate server push-notification service; that service is not configured in this build.
