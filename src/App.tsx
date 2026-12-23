@@ -303,7 +303,7 @@ export default function App(){
    const appChord=event.ctrlKey&&event.altKey;
    if(appChord&&!event.repeat){
     if(event.shiftKey&&key==='m'&&active?.id){event.preventDefault();event.stopPropagation();setTab('chats');window.setTimeout(()=>messageInputRef.current?.focus(),80);return;}
-    if(key==='v'&&active?.id){event.preventDefault();event.stopPropagation();if(callShortcutTimerRef.current!==null){window.clearTimeout(callShortcutTimerRef.current);callShortcutTimerRef.current=null;void startCall('video');}else{callShortcutTimer.current=window.setTimeout(()=>{callShortcutTimerRef.current=null;void startCall('voice');},360);}return;}
+    if(key==='v'&&active?.id){event.preventDefault();event.stopPropagation();if(callShortcutTimerRef.current!==null){window.clearTimeout(callShortcutTimerRef.current);callShortcutTimerRef.current=null;void startCall('video');}else{callShortcutTimerRef.current=window.setTimeout(()=>{callShortcutTimerRef.current=null;void startCall('voice');},360);}return;}
     if(key==='e'&&call){event.preventDefault();event.stopPropagation();void endCall();return;}
     if(event.key==='Enter'&&incoming){event.preventDefault();event.stopPropagation();void acceptCall();return;}
     if(event.key==='Backspace'&&incoming){event.preventDefault();event.stopPropagation();declineCall();return;}
