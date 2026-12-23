@@ -1009,11 +1009,12 @@ async function playOfflineCallTone(contactName:string){
  function startRingtone(){stopRingtone();const generation=ringtoneGenerationRef.current;if(notificationsMutedRef.current||callSound==='none')return;if(callSound==='custom'){void readLocalSound('call').then(saved=>{if(!saved||generation!==ringtoneGenerationRef.current)return;const url=URL.createObjectURL(saved.blob);const audio=new Audio(url);audio.loop=true;customRingtoneAudioRef.current=audio;audio.onended=()=>URL.revokeObjectURL(url);void audio.play().catch(()=>{setAnnouncement('Incoming call alert received. Allow sound playback in Windows or browser settings.');});}).catch(()=>setAnnouncement('The saved custom ringtone could not be loaded.'));return;}try{const ctx=new AudioContext();ringtoneAudioRef.current=ctx;const ring=()=>{if(ctx.state==='closed'||generation!==ringtoneGenerationRef.current)return;void ctx.resume();scheduleCallSong(ctx,callSound);};void ctx.resume();ring();ringtoneIntervalRef.current=window.setInterval(ring,Math.max(1200,callSongDurationMs(callSound)));}catch{setAnnouncement('Incoming call alert received, but the ringtone could not play.');}}
  async function startScreenShare(){if(!call||call!=='video'){speakStatus('Start a video call before sharing your screen.');return;}const sender=pc.current?.getSenders().find(item=>item.track?.kind==='video');if(!sender){speakStatus('The video connection is not ready for screen sharing.');return;}if(!navigator.mediaDevices?.getDisplayMedia){speakStatus('Screen sharing is not supported by this device or browser.');return;}try{const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15},audio:false});const track=stream.getVideoTracks()[0];if(!track){stream.getTracks().forEach(t=>t.stop());return;}await sender.replaceTrack(track);screenSenderRef.current=sender;screenStreamRef.current=stream;track.onended=()=>{void stopScreenShare();};setScreenSharing(true);speakStatus('Screen sharing has started.');}catch(e:any){if(e?.name==='NotAllowedError'){speakStatus('Screen sharing was cancelled or permission was denied.');return;}setError('Could not share your screen: '+(e.message||''));speakStatus('Could not start screen sharing.');}}
  async function stopScreenShare(){const stream=screenStreamRef.current;const sender=screenSenderRef.current;screenStreamRef.current=null;screenSenderRef.current=null;if(stream)stream.getTracks().forEach(t=>t.stop());const camera=localStream.current?.getVideoTracks()[0];if(sender&&pc.current){try{await sender.replaceTrack(camera||null);}catch(e){setError('Could not restore the camera after screen sharing.');}}setScreenSharing(false);speakStatus('Screen sharing stopped.');}
- function speakStatus(message:string){
+ function speakStatus(message:string,onComplete?:()=>void){
  setAnnouncement(message);
- if(!spokenFeedback||typeof window==='undefined'||!('speechSynthesis' in window))return;
+ const complete=()=>{if(onComplete){const callback=onComplete;onComplete=undefined;callback();}};
+ if(!spokenFeedback||typeof window==='undefined'||!('speechSynthesis' in window)){complete();return;}
  const callAvailabilityOnly=/\b(?:is|are)\s+(?:currently\s+)?(?:online|offline|unavailable)\b/i.test(message);
- if(!callAvailabilityOnly)return;
+ if(!callAvailabilityOnly){complete();return;}
  try{
   window.speechSynthesis.cancel();
   const utterance=new SpeechSynthesisUtterance(message);
@@ -1027,8 +1028,10 @@ async function playOfflineCallTone(contactName:string){
   const naturalNonGoogle=nonGoogle.filter(v=>/microsoft.*(natural|neural)|natural.*microsoft/i.test(v.name));
   const voice=(preferred&&!/^google/i.test(preferred.name)?preferred:null)||naturalNonGoogle.find(v=>feminine.test(v.name)&&v.lang.toLowerCase().startsWith(target))||eastAfrican.find(v=>feminine.test(v.name)&&!/^google/i.test(v.name))||matching.find(v=>feminine.test(v.name)&&!/^google/i.test(v.name))||matching.find(v=>!/^google/i.test(v.name))||nonGoogle.find(v=>/^en/i.test(v.lang))||nonGoogle[0]||voices[0];
   if(voice){utterance.voice=voice;utterance.lang=voice.lang;}else utterance.lang=assistantSpeechLanguage[language]||'en-KE';
-  utterance.rate=.91;utterance.pitch=1.08;utterance.volume=1;window.speechSynthesis.speak(utterance);
- }catch{setAnnouncement(message);}
+  utterance.rate=.91;utterance.pitch=1.08;utterance.volume=1;
+  utterance.onend=complete;utterance.onerror=complete;
+  window.speechSynthesis.speak(utterance);
+ }catch{setAnnouncement(message);complete();}
 }
  
  
@@ -1323,8 +1326,7 @@ async function startCall(kind:'voice'|'video'){
   await peer.setLocalDescription(offer);
   await sendCallSignal(target,'offer',{...peer.localDescription?.toJSON(),kind});
   setCallState('Ringing '+active.title+'… waiting for the answer');
-  speakStatus(active.title+' is online.');
-  void startOutgoingRingback();
+  speakStatus(active.title+' is online.',()=>{void startOutgoingRingback();});
   callTimeoutRef.current=window.setTimeout(()=>{
    if(callPeer.current?.callId===callId)void updateCallHistory(callId,'missed');
    endCall(true,(active?.title||'The person')+' is unavailable. Please try again later.','missed');
