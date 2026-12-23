@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('vicpro', {
   platform: process.platform,
-  version: '0.2.4',
+  version: '0.2.7',
   openTestAccount: (publicId: string) => ipcRenderer.invoke('vicpro:open-test-account', publicId),
   openExternalAuth: (url: string) => ipcRenderer.invoke('vicpro:open-external-auth', url),
   showMainWindow: () => ipcRenderer.send('vicpro:show-window'),
