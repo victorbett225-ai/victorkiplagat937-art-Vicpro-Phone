@@ -67,3 +67,10 @@ Before a public release, test on Windows 10 and Windows 11 with Narrator, NVDA a
 8. Confirm focus moves into and returns from dialogs and pickers correctly.
 
 Do not call the app fully accessible or WCAG-conformant until these checks have been performed on the packaged application and recorded.
+
+
+## Windows startup and first sign-in
+
+The Windows client displays a short, screen-reader-readable startup message while the local application loads. The sign-in screen then places keyboard focus in the email address or previously verified phone-number field. The account-creation screen focuses the name field. The desktop build uses local system fonts so it does not need to download web fonts before displaying the sign-in screen.
+
+The startup fallback and React error boundary display an understandable message if the application screen cannot be rendered. Electron records main-window startup timing and main-document load failures in its startup log under the app's Windows user-data folder. The installer smoke test verifies that the installed window opens; it does not replace manual NVDA testing of the sign-in form.
