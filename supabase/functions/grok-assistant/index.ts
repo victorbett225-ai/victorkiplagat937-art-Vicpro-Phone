@@ -26,14 +26,14 @@ Deno.serve(async (request: Request) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  const xaiKey = Deno.env.get("XAI_API_KEY");
-  const model = Deno.env.get("XAI_MODEL") || "grok-4.7";
+  const groqKey = Deno.env.get("GROQ_API_KEY");
+  const model = Deno.env.get("GROQ_MODEL") || "openai/gpt-oss-120b";
 
   if (!supabaseUrl || !supabaseKey) return jsonResponse({ error: "The assistant service is not configured correctly." }, 500);
-  if (!xaiKey) {
+  if (!groqKey) {
     return jsonResponse({
       code: "AI_NOT_CONFIGURED",
-      error: "Grok has not been activated yet. Add the XAI_API_KEY to the Supabase Edge Function secrets to enable the assistant.",
+      error: "The VicPro AI Assistant is not configured yet. Please contact the app administrator.",
     }, 503);
   }
 
@@ -93,7 +93,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "VicPro could not check the assistant usage limit. Please try again." }, 503);
     }
     if (remaining === -1) {
-      return jsonResponse({ code: "DAILY_LIMIT_REACHED", error: "You have reached the current limit of 20 Grok assistant requests for today. Please try again tomorrow." }, 429);
+      return jsonResponse({ code: "DAILY_LIMIT_REACHED", error: "You have reached the current limit of 20 AI assistant requests for today. Please try again tomorrow." }, 429);
     }
 
     const systemPrompt = [
@@ -109,44 +109,42 @@ Deno.serve(async (request: Request) => {
       "When uncertain, say so. Keep replies focused and easy to understand.",
     ].join(" ");
 
-    const upstream = await fetch("https://api.x.ai/v1/responses", {
+    const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
-        "Authorization": "Bearer " + xaiKey,
+        "Authorization": "Bearer " + groqKey,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
         model,
-        input: [{ role: "system", content: systemPrompt }, ...messages],
-        max_output_tokens: 900,
-        store: false,
+        messages: [{ role: "system", content: systemPrompt }, ...messages],
+        max_completion_tokens: 900,
       }),
       signal: AbortSignal.timeout(45_000),
     });
 
     const result = await upstream.json().catch(() => null);
     if (!upstream.ok) {
-      console.error("Grok request failed", upstream.status, result?.error?.type || result?.error?.code || "upstream error");
+      console.error("Groq request failed", upstream.status, result?.error?.type || result?.error?.code || "upstream error");
       const status = upstream.status === 429 ? 429 : 502;
       return jsonResponse({
         error: upstream.status === 429
-          ? "The Grok service is busy or its account has reached a usage limit. Please check the xAI API console."
-          : "Grok could not answer this message. Check the xAI API key and account, then try again.",
+          ? "The AI service is busy or its account has reached a usage limit. Please try again later."
+          : "The VicPro AI Assistant could not complete this request. Please try again shortly.",
       }, status);
     }
 
-    let reply = typeof result?.output_text === "string" ? result.output_text : "";
-    if (!reply && Array.isArray(result?.output)) {
-      reply = result.output.flatMap((item: any) => Array.isArray(item?.content) ? item.content : [])
-        .filter((item: any) => item?.type === "output_text" && typeof item?.text === "string")
-        .map((item: any) => item.text)
-        .join("\n");
-    }
-    if (!reply.trim()) return jsonResponse({ error: "Grok returned an empty answer. Please try again." }, 502);
+    const messageContent = result?.choices?.[0]?.message?.content;
+    const reply = typeof messageContent === "string"
+      ? messageContent
+      : Array.isArray(messageContent)
+        ? messageContent.map((part: any) => typeof part?.text === "string" ? part.text : "").join("\n")
+        : "";
+    if (!reply.trim()) return jsonResponse({ error: "The VicPro AI Assistant returned an empty answer. Please try again." }, 502);
 
     return jsonResponse({ reply: reply.trim(), remainingToday: remaining });
   } catch (error) {
-    console.error("Grok assistant request failed", error);
-    return jsonResponse({ error: "The assistant could not connect to Grok. Please check your internet connection and try again." }, 502);
+    console.error("VicPro AI Assistant request failed", error);
+    return jsonResponse({ error: "The VicPro AI Assistant could not connect to Groq. Please check your internet connection and try again." }, 502);
   }
 });
