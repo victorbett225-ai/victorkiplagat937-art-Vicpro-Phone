@@ -126,3 +126,21 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .view-once-expired{display:inline-block;padding:8px 10px;border-radius:7px;background:#101b30;color:#b9c6e1;font-size:11px}
 
 .auth-notice{margin-top:13px;padding:11px 12px;border:1px solid #456c70;border-radius:8px;background:#122d35;color:#c8f0e4;font-size:12px;line-height:1.55}
+
+/* Compact, keyboard-operable message context menu. */
+.message-context-area{position:relative;display:flex;justify-content:flex-end;align-items:center;margin-top:7px}
+.message-context-trigger{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:5px 9px;border:1px solid #405174;border-radius:8px;background:#17233d;color:#e7edff;font-size:11px}
+.message-context-trigger svg{width:16px;height:16px}
+.message-context-trigger:focus-visible,.message-context-menu button:focus-visible,.message-context-menu a:focus-visible{outline:3px solid #f5cf67;outline-offset:2px}
+.message-context-menu{position:absolute;z-index:25;right:0;top:calc(100% + 5px);display:grid;gap:5px;width:min(300px,78vw);max-height:min(65vh,480px);overflow:auto;padding:9px;border:1px solid #52658e;border-radius:10px;background:#101b31;box-shadow:0 12px 32px #000b}
+.message-context-menu[hidden]{display:none}
+.message-context-menu>button,.message-context-menu>a,.message-menu-action{display:flex;align-items:center;gap:9px;width:100%;min-height:35px;padding:7px 9px;border:0;border-radius:7px;background:#202e4b;color:#eef2ff;text-align:left;text-decoration:none;font-size:12px}
+.message-context-menu>button:hover,.message-context-menu>a:hover,.message-menu-action:hover{background:#31456e}
+.message-menu-reactions{display:flex;gap:6px;flex-wrap:wrap;padding:5px}
+.message-menu-reactions button{min-width:36px;min-height:34px;justify-content:center;font-size:18px}
+.message-menu-media{display:grid;gap:8px;padding:8px;margin-top:3px;border-top:1px solid #3a4a6b}
+.message-menu-media audio,.message-menu-media video{display:block;width:100%;max-width:100%}
+.message-menu-media .voice-speed-control{display:grid;gap:5px;font-size:11px}
+.message-menu-media select{min-height:32px;width:100%;padding:5px;border:1px solid #52658e;border-radius:6px;background:#17233d;color:#eef2ff}
+.attachment-summary{color:#c2cde6;font-size:11px}
+.conversation-head .conversation-email{font-size:11px;color:#c2d0f7;overflow-wrap:anywhere}

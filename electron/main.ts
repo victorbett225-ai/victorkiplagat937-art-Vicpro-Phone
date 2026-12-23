@@ -98,11 +98,12 @@ function ensureWindowsShortcuts() {
     fs.mkdirSync(path.dirname(desktopShortcut), { recursive: true });
     fs.mkdirSync(startMenuDirectory, { recursive: true });
     for (const shortcutPath of [desktopShortcut, startMenuShortcut]) {
-      const operation = fs.existsSync(shortcutPath) ? 'update' : 'create';
-      const written = shell.writeShortcutLink(shortcutPath, operation, shortcutOptions);
+      // The installer creates these links. Avoid rewriting them on every launch.
+      if (fs.existsSync(shortcutPath)) continue;
+      const written = shell.writeShortcutLink(shortcutPath, 'create', shortcutOptions);
       if (!written) throw new Error('Windows refused to create ' + shortcutPath);
     }
-    writeStartupLog('Desktop and Start Menu shortcuts verified or repaired');
+    writeStartupLog('Windows shortcuts checked; missing shortcuts were created');
   } catch (error) {
     writeStartupLog('Could not repair Windows shortcuts', error);
   }
@@ -280,12 +281,14 @@ if (!hasSingleInstanceLock) {
       app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
     }
     createAppMenu();
-    createWindow();
-    // Let the main window begin rendering before creating the tray icon and repairing shortcuts.
-    setTimeout(() => {
-      createTray();
-      ensureWindowsShortcuts();
-    }, 0);
+    const firstWindow = createWindow();
+    // The first screen must become visible before tray and shortcut maintenance runs.
+    firstWindow.once('ready-to-show', () => {
+      setTimeout(() => {
+        createTray();
+        ensureWindowsShortcuts();
+      }, 1200);
+    });
     app.on('activate', showMainWindow);
   }).catch((error) => {
     showStartupError('VicPro Phone could not start', error);

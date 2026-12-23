@@ -1,6 +1,6 @@
 {
   "name": "vicpro-phone",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Accessible messaging and internet voice/video for VicPro Phone on Windows and web",
   "main": "dist-electron/main.js",

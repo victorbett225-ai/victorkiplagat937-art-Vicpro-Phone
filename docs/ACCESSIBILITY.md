@@ -16,7 +16,7 @@ Do not claim full accessibility conformance until the packaged application has b
 
 ## Keyboard shortcuts
 
-Shortcuts are active when focus is not inside a text input or message field. Press F1 or Ctrl+/ to open the in-app shortcut guide.
+Single-letter shortcuts are active only while a conversation is open. The conversation workspace uses application keyboard mode so NVDA can pass those shortcuts to VicPro. Outside an open conversation, A, D and other letters remain available to NVDA Browse Mode. Shortcuts pause while typing in an input or message field. Press F1 or Ctrl+/ to open the in-app shortcut guide.
 
 | Shortcut | Action |
 |---|---|
@@ -32,7 +32,7 @@ Shortcuts are active when focus is not inside a text input or message field. Pre
 | S | Start or stop screen sharing during a video call |
 | Escape | Close the current dialog/picker |
 
-The voice shortcut uses a short double-press window: one V starts voice calling, and two quick V presses start video calling. The shortcut is ignored while typing.
+The voice shortcut uses a short double-press window: one V starts voice calling, and two quick V presses start video calling. Single-letter shortcuts are ignored while typing and are not active until a conversation is open. Ctrl + Alt alternatives are also available.
 
 ## Messages, attachments and emoji
 
@@ -74,3 +74,8 @@ Do not call the app fully accessible or WCAG-conformant until these checks have 
 The Windows client displays a short, screen-reader-readable startup message while the local application loads. The sign-in screen then places keyboard focus in the email address or previously verified phone-number field. The account-creation screen focuses the name field. The desktop build uses local system fonts so it does not need to download web fonts before displaying the sign-in screen.
 
 The startup fallback and React error boundary display an understandable message if the application screen cannot be rendered. Electron records main-window startup timing and main-document load failures in its startup log under the app's Windows user-data folder. The installer smoke test verifies that the installed window opens; it does not replace manual NVDA testing of the sign-in form.
+
+
+## Message context menu
+
+Each message has one compact **Open message context menu** button. Open it to find Reply to message, Copy message, React to message, and attachment actions. Audio and video playback controls, playback speed, and attachment download links are kept inside that menu rather than displayed beneath every message. Press Escape to close the menu and return focus to its button. Arrow keys move between menu actions.
