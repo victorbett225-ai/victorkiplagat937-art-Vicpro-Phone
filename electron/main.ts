@@ -147,7 +147,7 @@ function createWindow() {
   });
   const windowCreatedAt = Date.now();
   win.webContents.on('dom-ready', () => writeStartupLog('Main document DOM ready after ' + (Date.now() - windowCreatedAt) + ' ms'));
-  win.webContents.on('ready-to-show', () => writeStartupLog('Main window ready to display after ' + (Date.now() - windowCreatedAt) + ' ms'));
+  win.on('ready-to-show', () => writeStartupLog('Main window ready to display after ' + (Date.now() - windowCreatedAt) + ' ms'));
   win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (isMainFrame && errorCode !== -3) {
       writeStartupLog('Main document failed to load (' + errorCode + '): ' + errorDescription + ' — ' + validatedURL);
