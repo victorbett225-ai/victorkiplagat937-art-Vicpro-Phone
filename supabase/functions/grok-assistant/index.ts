@@ -15,78 +15,6 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-function splitSpeechText(text: string, maxLength = 180): string[] {
-  const words = Array.from(text.trim());
-  const chunks: string[] = [];
-  while (words.length) {
-    let end = Math.min(maxLength, words.length);
-    if (end < words.length) {
-      const boundary = words.lastIndexOf(" ", end - 1);
-      if (boundary > 0) end = boundary;
-    }
-    const part = words.splice(0, end).join("").trim();
-    if (part) chunks.push(part);
-    while (words[0] === " ") words.shift();
-  }
-  return chunks;
-}
-function extractWavPcm(bytes: Uint8Array) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const readText = (offset: number, length: number) => String.fromCharCode(...bytes.slice(offset, offset + length));
-  if (readText(0, 4) !== "RIFF" || readText(8, 4) !== "WAVE") throw new Error("Invalid WAV file.");
-  let offset = 12, format = 0, channels = 0, sampleRate = 0, bitsPerSample = 0;
-  let pcm: Uint8Array | null = null;
-  while (offset + 8 <= bytes.length) {
-    const id = readText(offset, 4), size = view.getUint32(offset + 4, true), start = offset + 8;
-    if (id === "fmt " && size >= 16) {
-      format = view.getUint16(start, true); channels = view.getUint16(start + 2, true);
-      sampleRate = view.getUint32(start + 4, true); bitsPerSample = view.getUint16(start + 14, true);
-    } else if (id === "data") pcm = bytes.slice(start, start + size);
-    offset = start + size + (size % 2);
-  }
-  if (format !== 1 || !pcm || !channels || !sampleRate || !bitsPerSample) throw new Error("Unsupported WAV format.");
-  return { channels, sampleRate, bitsPerSample, pcm };
-}
-function combineWavClips(parts: Uint8Array[]): Uint8Array {
-  const decoded = parts.map(extractWavPcm), first = decoded[0];
-  if (!first || decoded.some(item => item.channels !== first.channels || item.sampleRate !== first.sampleRate || item.bitsPerSample !== first.bitsPerSample)) throw new Error("Audio clips use different formats.");
-  const dataSize = decoded.reduce((total, item) => total + item.pcm.length, 0), output = new Uint8Array(44 + dataSize), view = new DataView(output.buffer);
-  const writeText = (offset: number, value: string) => { for (let i = 0; i < value.length; i++) output[offset + i] = value.charCodeAt(i); };
-  writeText(0, "RIFF"); view.setUint32(4, 36 + dataSize, true); writeText(8, "WAVE"); writeText(12, "fmt ");
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, first.channels, true);
-  view.setUint32(24, first.sampleRate, true); const blockAlign = first.channels * first.bitsPerSample / 8;
-  view.setUint32(28, first.sampleRate * blockAlign, true); view.setUint16(32, blockAlign, true); view.setUint16(34, first.bitsPerSample, true);
-  writeText(36, "data"); view.setUint32(40, dataSize, true);let cursor = 44;
-  for (const item of decoded) { output.set(item.pcm, cursor); cursor += item.pcm.length; }
-  return output;
-}
-async function createSpeechResponse(body: any, groqKey: string) {
-  const text = typeof body?.text === "string" ? body.text.trim() : "";
-  if (!text) return jsonResponse({ error: "There is no response text to convert to speech." }, 400);
-  if (text.length > 10000) return jsonResponse({ error: "This response is too long for one MP3 export. Download TXT or PDF instead." }, 413);
-  const englishVoices = ["autumn", "diana", "hannah", "austin", "daniel", "troy"];
-  const arabicVoices = ["abdullah", "fahad", "sultan", "lulwa", "noura", "aisha"];
-  const isArabic = /[\u0600-\u06FF]/.test(text), requestedVoice = typeof body?.voice === "string" ? body.voice.toLowerCase() : "hannah";
-  const voice = isArabic ? (arabicVoices.includes(requestedVoice) ? requestedVoice : "noura") : (englishVoices.includes(requestedVoice) ? requestedVoice : "hannah");
-  const model = isArabic ? "canopylabs/orpheus-arabic-saudi" : "canopylabs/orpheus-v1-english";
-  const clips: Uint8Array[] = [];
-  for (const chunk of splitSpeechText(text)) {
-    const upstream = await fetch("https://api.groq.com/openai/v1/audio/speech", {
-      method: "POST", headers: { "Authorization": "Bearer " + groqKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, input: chunk, voice, response_format: "wav" }), signal: AbortSignal.timeout(60000),
-    });
-    if (!upstream.ok) {
-      const details = await upstream.text().catch(() => "");
-      console.error("Groq speech request failed", upstream.status, details.slice(0, 300));
-      return jsonResponse({ error: upstream.status === 429 ? "The speech service has reached a usage limit. Try again later." : "Groq could not generate the spoken response. Try again later." }, upstream.status === 429 ? 429 : 502);
-    }
-    clips.push(new Uint8Array(await upstream.arrayBuffer()));
-  }
-  try {
-    const wav = combineWavClips(clips);
-    return new Response(wav, { status: 200, headers: { ...corsHeaders, "Content-Type": "audio/wav", "Content-Disposition": "attachment; filename=vicpro-response.wav" } });
-  } catch (error) { console.error("Could not combine Groq speech clips", error); return jsonResponse({ error: "The spoken response could not be assembled." }, 502); }
-}
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
@@ -119,7 +47,6 @@ Deno.serve(async (request: Request) => {
 
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return jsonResponse({ error: "Send a message to the assistant first." }, 400);
-    if (body.action === "speech") return await createSpeechResponse(body, groqKey);
     if (!Array.isArray(body.messages)) return jsonResponse({ error: "Send a message to the assistant first." }, 400);
 
     const messages = body.messages
@@ -137,7 +64,11 @@ Deno.serve(async (request: Request) => {
 
     const generateFile = body.generateFile === true;
     const latestUserMessage = messages[messages.length - 1].content;
-    const needsLiveSearch = !generateFile && /\b(latest|breaking news|today(?:'s)? news|weather|who (?:is|are) (?:the )?(?:current )?(?:president|prime minister|governor|ceo)|(?:president|prime minister|governor|ceo) of [\w -]+|current (?:president|prime minister|governor|ceo|office holder))\b/i.test(latestUserMessage);
+    const explicitSearch = body.forceWebSearch === true || /\b(?:search (?:the )?web|search online|look up online|browse the web|find this online|web search)\b/i.test(latestUserMessage);
+    const autoWebSearch = body.webSearch === true;
+    const needsLiveSearch = /\b(latest|breaking news|today(?:'s)? news|weather|current time|today's date|current (?:president|prime minister|governor|ceo|office holder|price|exchange rate|law|regulation|schedule)|who (?:is|are) (?:the )?(?:current )?(?:president|prime minister|governor|ceo)|(?:president|prime minister|governor|ceo) of [\w -]+|recent (?:news|updates|developments)|newest|most recent|this week|this month)\b/i.test(latestUserMessage);
+    const useBrowserSearch = !generateFile && (autoWebSearch || explicitSearch || needsLiveSearch);
+    const forceBrowserSearch = !generateFile && (explicitSearch || needsLiveSearch);
     const kenyaDateTime = new Intl.DateTimeFormat("en-KE", { dateStyle: "full", timeStyle: "long", timeZone: "Africa/Nairobi" }).format(new Date());
     const systemPrompt = [
       "You are VicPro Assistant, the helpful conversational AI assistant inside VicPro Phone.",
@@ -146,7 +77,9 @@ Deno.serve(async (request: Request) => {
       "For messages that mix languages, reply naturally in the predominant language while respecting any explicit language request. Preserve names, identifiers, code, and quoted material accurately.",
       "Answer the exact question directly. For simple factual questions, give the answer first in one or two clear sentences. Do not tell the user how to find the answer when you can answer it yourself. Do not add generic instructions, unrelated background, or an unsolicited follow-up offer.",
       "The current date and time in Kenya is " + kenyaDateTime + ". If asked for the time or date in Kenya, state it directly using this value.",
-      "For questions about current office holders, breaking news, today's news, weather, or other changing facts, use the live browser search tool when it is provided. Give a direct concise answer and do not guess when live information is unavailable.",
+      useBrowserSearch
+        ? "Web search is available for this request. Use browser_search for current, recent, specialised, obscure or uncertain facts when it will improve accuracy. When the user explicitly asks to search the web, perform a web search before answering. Do not invent sources. Give a direct answer and include source citations or source links supplied by the search results when available."
+        : "Web search is not enabled for this request. Answer from your knowledge, and be transparent when a fact may have changed or needs a live lookup.",
       "Do not claim to be a human or to have performed actions in the user's account.",
       "You cannot read VicPro chats, contacts, files, microphone, camera, or call history unless the user includes their contents in the current request.",
       "Do not ask users to paste passwords, API keys, authentication codes, or other secrets.",
@@ -166,7 +99,7 @@ Deno.serve(async (request: Request) => {
         messages: [{ role: "system", content: systemPrompt }, ...messages],
         max_completion_tokens: generateFile ? 5000 : 1200,
         ...(generateFile ? { response_format: { type: "json_object" } } : {}),
-        ...(needsLiveSearch ? { reasoning_effort: "low", tool_choice: "required", tools: [{ type: "browser_search" }] } : {}),
+        ...(useBrowserSearch ? { citation_options: "enabled", tools: [{ type: "browser_search" }], ...((forceBrowserSearch || needsLiveSearch) ? { tool_choice: "required" } : {}) } : {}),
       }),
       signal: AbortSignal.timeout(45_000),
     });
