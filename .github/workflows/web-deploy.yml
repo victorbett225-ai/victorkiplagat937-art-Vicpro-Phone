@@ -12,6 +12,9 @@ on:
       - 'package-lock.json'
       - '.github/workflows/web-deploy.yml'
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
 
 permissions:
   contents: read
@@ -40,6 +43,7 @@ jobs:
           path: dist
 
   deploy:
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true)
     needs: build
     runs-on: ubuntu-latest
     permissions:
