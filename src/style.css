@@ -825,3 +825,7 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
 .contact-status-item small{font-size:10px;color:#8e9bb4}
 @media(max-width:900px){.messaging{grid-template-columns:260px minmax(0,1fr)}.chat-row-actions button{min-width:72px}.chat-item-row{gap:7px}}
 @media(max-width:640px){.chat-item-row{flex-wrap:wrap}.chat-row-actions{margin-left:48px;flex-direction:row}.contact-info-details>div{grid-template-columns:95px minmax(0,1fr)}}
+
+.contact-info-composer-button{display:inline-flex;align-items:center;gap:6px;padding:7px 8px;border-radius:7px;background:#1b2948;color:#b9c6eb;font-size:11px;white-space:nowrap}
+.contact-info-composer-button span{display:inline}
+.composer .contact-info-composer-button:focus-visible,.composer .attach:focus-visible,.composer input:focus-visible{outline:3px solid #aab7ff;outline-offset:2px}
