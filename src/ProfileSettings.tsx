@@ -236,7 +236,7 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
       <p className="muted">These are the active updates your saved contacts have chosen to share with you. Each update expires separately.</p>
       {!contactStatuses.length&&<p className="muted">There are no active updates shared with you right now.</p>}
       <div className="status-list">{contactStatuses.map(status=><article className="status-item" key={'contact-status-'+status.id}>
-        <div className="status-item-content"><b>{status.ownerName}</b>{status.status_type==='image'&&status.signedUrl&&<img src={status.signedUrl} alt={'Photo status shared by '+status.ownerName}/ >}{status.status_type==='video'&&status.signedUrl&&<video controls preload="metadata" aria-label={'Video status shared by '+status.ownerName}><source src={status.signedUrl} type={status.media_mime_type||undefined}/></video>}{status.text_content&&<p>{status.text_content}</p>}<small>Expires {new Date(status.expires_at).toLocaleString()}</small></div>
+        <div className="status-item-content"><b>{status.ownerName}</b>{status.status_type==='image'&&status.signedUrl&&<img src={status.signedUrl} alt={'Photo status shared by '+status.ownerName}/>}{status.status_type==='video'&&status.signedUrl&&<video controls preload="metadata" aria-label={'Video status shared by '+status.ownerName}><source src={status.signedUrl} type={status.media_mime_type||undefined}/></video>}{status.text_content&&<p>{status.text_content}</p>}<small>Expires {new Date(status.expires_at).toLocaleString()}</small></div>
       </article>)}</div>
     </section>
     <div className="settings-bottom-actions"><button type="button" className="secondary-action" onClick={onClose}>Close profile</button></div>
