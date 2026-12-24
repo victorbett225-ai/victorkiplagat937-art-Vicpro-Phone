@@ -107,19 +107,33 @@ const callSongPresets:Record<string,CallSongPreset>={
  gentle:{bpm:84,beats:16,lead:'sine',pad:'triangle',filter:1700,chords:[[62,66,69],[59,62,66],[55,59,62],[57,61,64]],melody:[[74,2],[77,2],[81,2],[79,2],[77,2],[74,2],[72,2],[69,2]]},
  vicpro:{bpm:120,beats:16,lead:'triangle',pad:'sine',filter:2400,chords:[[64,67,71],[60,64,67],[67,71,74],[62,66,69]],melody:[[67,1],[71,1],[74,2],[79,1],[74,1],[71,2],[69,1],[72,1],[76,2],[74,1],[72,1],[67,2]]}
 };
-function scheduleOutgoingRingbackTone(ctx:AudioContext,offset=0){
- const start=ctx.currentTime+offset;
- [440,480].forEach(frequency=>{
-  const oscillator=ctx.createOscillator(),gain=ctx.createGain();
-  oscillator.type='sine';oscillator.frequency.setValueAtTime(frequency,start);
-  gain.gain.setValueAtTime(.0001,start);
-  gain.gain.exponentialRampToValueAtTime(.055,start+.04);
-  gain.gain.setValueAtTime(.055,start+.88);
-  gain.gain.exponentialRampToValueAtTime(.0001,start+1.08);
-  oscillator.connect(gain);gain.connect(ctx.destination);
-  oscillator.start(start);oscillator.stop(start+1.12);
+const outgoingRingbackPresets:Record<string,{notes:number[][];duration:number;gap:number;wave:OscillatorType;volume:number}>={
+ ringback:{notes:[[440,480]],duration:1.08,gap:.12,wave:'sine',volume:.055},
+ classic:{notes:[[440],[440],[523]],duration:.24,gap:.08,wave:'triangle',volume:.05},
+ soft:{notes:[[392],[493.88],[587.33]],duration:.24,gap:.09,wave:'sine',volume:.042},
+ digital:{notes:[[880],[659.25],[988]],duration:.2,gap:.07,wave:'square',volume:.028},
+ warm:{notes:[[523.25],[440],[392]],duration:.28,gap:.08,wave:'triangle',volume:.04},
+ bright:{notes:[[784],[988],[1174.66]],duration:.21,gap:.07,wave:'sine',volume:.045},
+ pulse:{notes:[[554.37,659.25],[554.37,659.25]],duration:.32,gap:.12,wave:'triangle',volume:.042}
+};
+function scheduleOutgoingRingbackTone(ctx:AudioContext,offset=0,choice='ringback'){
+ const preset=outgoingRingbackPresets[choice]||outgoingRingbackPresets.ringback;
+ let cursor=0;
+ preset.notes.forEach(frequencies=>{
+  const start=ctx.currentTime+offset+cursor;
+  frequencies.forEach(frequency=>{
+   const oscillator=ctx.createOscillator(),gain=ctx.createGain();
+   oscillator.type=preset.wave;oscillator.frequency.setValueAtTime(frequency,start);
+   gain.gain.setValueAtTime(.0001,start);
+   gain.gain.exponentialRampToValueAtTime(preset.volume,start+.025);
+   gain.gain.setValueAtTime(preset.volume,start+preset.duration*.72);
+   gain.gain.exponentialRampToValueAtTime(.0001,start+preset.duration);
+   oscillator.connect(gain);gain.connect(ctx.destination);
+   oscillator.start(start);oscillator.stop(start+preset.duration+.02);
+  });
+  cursor+=preset.duration+preset.gap;
  });
- return 1400;
+ return Math.ceil((cursor+.1)*1000);
 }
 function getInitialCallSound():string{
  const saved=localStorage.getItem('vicpro-call-sound')||'sunrise';
@@ -1019,7 +1033,7 @@ async function previewSound(kind:LocalSoundKind){
    speakStatus('Playing '+label+' preview. Choose Stop sound preview to stop it.');return;
   }
   const context=new AudioContext();previewContextRef.current=context;await context.resume();
-  const duration=kind==='call'?scheduleCallSong(context,choice):kind==='outgoing'?scheduleOutgoingRingbackTone(context):(scheduleBuiltInSound(context,choice),1450);
+  const duration=kind==='call'?scheduleCallSong(context,choice):kind==='outgoing'?scheduleOutgoingRingbackTone(context,0,choice):(scheduleBuiltInSound(context,choice),1450);
   setPreviewingSound(kind);
   previewTimeoutRef.current=window.setTimeout(()=>stopSoundPreview(false),Math.max(500,duration+250));
   const label=kind==='call'?'incoming call ringtone':kind==='outgoing'?'outgoing call ringback':kind==='sent'?'sent-message':kind==='group'?'group notification':'received-message';
@@ -1044,7 +1058,7 @@ async function startOutgoingRingback(){
   try{const saved=await readLocalSound('outgoing');if(!saved||generation!==outgoingToneGenerationRef.current)return;const url=URL.createObjectURL(saved.blob),audio=new Audio(url);audio.loop=true;audio.volume=.85;outgoingToneAudioRef.current=audio;await audio.play();}
   catch{setAnnouncement('Outgoing call started. Allow sound playback to hear the ringing tone.');}return;
  }
- try{const context=new AudioContext();outgoingToneContextRef.current=context;const ring=()=>{if(context.state==='closed'||generation!==outgoingToneGenerationRef.current)return;void context.resume();scheduleOutgoingRingbackTone(context);};await context.resume();ring();outgoingToneIntervalRef.current=window.setInterval(ring,4000);}
+ try{const context=new AudioContext();outgoingToneContextRef.current=context;const ring=()=>{if(context.state==='closed'||generation!==outgoingToneGenerationRef.current)return;void context.resume();scheduleOutgoingRingbackTone(context,0,outgoingSound);};await context.resume();ring();outgoingToneIntervalRef.current=window.setInterval(ring,4000);}
  catch{setAnnouncement('Outgoing call started. The ringing sound could not play on this device.');}
 }
 async function playOfflineCallTone(contactName:string){
@@ -1054,7 +1068,7 @@ async function playOfflineCallTone(contactName:string){
  if(outgoingSound==='custom'){
   try{const saved=await readLocalSound('outgoing');if(saved){const url=URL.createObjectURL(saved.blob),audio=new Audio(url);audio.volume=.85;outgoingToneAudioRef.current=audio;audio.onended=()=>{URL.revokeObjectURL(url);outgoingToneAudioRef.current=null;announce();};await audio.play();return;}}catch{}
  }
- try{const context=new AudioContext();await context.resume();scheduleOutgoingRingbackTone(context);window.setTimeout(()=>{void context.close().catch(()=>{});announce();},1450);}catch{announce();}
+ try{const context=new AudioContext();await context.resume();scheduleOutgoingRingbackTone(context,0,outgoingSound);window.setTimeout(()=>{void context.close().catch(()=>{});announce();},1450);}catch{announce();}
 }
  function startRingtone(){stopRingtone();const generation=ringtoneGenerationRef.current;if(notificationsMutedRef.current||callSound==='none')return;if(callSound==='custom'){void readLocalSound('call').then(saved=>{if(!saved||generation!==ringtoneGenerationRef.current)return;const url=URL.createObjectURL(saved.blob);const audio=new Audio(url);audio.loop=true;customRingtoneAudioRef.current=audio;audio.onended=()=>URL.revokeObjectURL(url);void audio.play().catch(()=>{setAnnouncement('Incoming call alert received. Allow sound playback in Windows or browser settings.');});}).catch(()=>setAnnouncement('The saved custom ringtone could not be loaded.'));return;}try{const ctx=new AudioContext();ringtoneAudioRef.current=ctx;const ring=()=>{if(ctx.state==='closed'||generation!==ringtoneGenerationRef.current)return;void ctx.resume();scheduleCallSong(ctx,callSound);};void ctx.resume();ring();ringtoneIntervalRef.current=window.setInterval(ring,Math.max(1200,callSongDurationMs(callSound)));}catch{setAnnouncement('Incoming call alert received, but the ringtone could not play.');}}
  async function startScreenShare(){if(!call||call!=='video'){speakStatus('Start a video call before sharing your screen.');return;}const sender=pc.current?.getSenders().find(item=>item.track?.kind==='video');if(!sender){speakStatus('The video connection is not ready for screen sharing.');return;}if(!navigator.mediaDevices?.getDisplayMedia){speakStatus('Screen sharing is not supported by this device or browser.');return;}try{const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15},audio:false});const track=stream.getVideoTracks()[0];if(!track){stream.getTracks().forEach(t=>t.stop());return;}await sender.replaceTrack(track);screenSenderRef.current=sender;screenStreamRef.current=stream;track.onended=()=>{void stopScreenShare();};setScreenSharing(true);speakStatus('Screen sharing has started.');}catch(e:any){if(e?.name==='NotAllowedError'){speakStatus('Screen sharing was cancelled or permission was denied.');return;}setError('Could not share your screen: '+(e.message||''));speakStatus('Could not start screen sharing.');}}
