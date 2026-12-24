@@ -1,6 +1,6 @@
 {
   "name": "vicpro-phone",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "private": true,
   "description": "Accessible messaging, internet voice/video and Android installation for VicPro Phone",
   "main": "dist-electron/main.js",
@@ -13,8 +13,6 @@
     "android:apk": "npm run build && npm run android:prepare && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
-    "@realtimex/piper-tts-web": "1.1.1",
-    "onnxruntime-web": "1.22.0",
     "@supabase/supabase-js": "^2.89.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
