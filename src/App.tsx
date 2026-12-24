@@ -692,7 +692,10 @@ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
  const attachmentsWithUrls=await Promise.all(fileItems.map(async item=>{
   const viewedAt=item.view_once&&item.uploaded_by!==session.user.id?viewedMap.get(item.id)||null:null;
   if(item.view_once&&item.uploaded_by!==session.user.id)return {...item,viewed_at:viewedAt};
-  const {data:signed}=await supabase.storage.from(item.bucket_id).createSignedUrl(item.object_path,3600);
+  const parentMessage=rows.find(message=>message.id===item.message_id);
+  const expirySeconds=parentMessage?.expires_at?Math.floor((new Date(parentMessage.expires_at).getTime()-Date.now())/1000):3600;
+  if(parentMessage?.expires_at&&expirySeconds<=0)return {...item,viewed_at:viewedAt,signedUrl:undefined};
+  const {data:signed}=await supabase.storage.from(item.bucket_id).createSignedUrl(item.object_path,Math.max(1,Math.min(3600,expirySeconds)));
   return {...item,viewed_at:viewedAt,signedUrl:signed?.signedUrl};
  }));
  for(const item of attachmentsWithUrls)attachmentMap.set(item.message_id,item);
