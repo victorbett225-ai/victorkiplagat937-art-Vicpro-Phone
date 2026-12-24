@@ -735,3 +735,36 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
 :root[data-theme="light"] .media-kind-icon{background:#dfe7f4;color:#344f7c}
 :root[data-theme="light"] .media-item-copy small,:root[data-theme="light"] .media-player p,:root[data-theme="light"] .media-empty p{color:#586983}
 :root[data-theme="light"] .media-player h4,:root[data-theme="light"] .media-empty h4{color:#1b2940}
+
+
+/* Public owner overview shown before the VicPro sign-in card. */
+.vicpro-owner-overview{
+ width:min(760px,94vw);margin:0 auto 18px;padding:20px 23px;
+ border:1px solid #2d4163;border-radius:14px;
+ background:linear-gradient(140deg,#162644,#101a30);
+ box-shadow:0 12px 38px #03091645;
+}
+.vicpro-owner-overview .eyebrow{display:block;padding:0 0 7px}
+.vicpro-owner-overview h2{margin:0 0 10px;color:#eef3ff;font:700 18px Manrope,'Segoe UI',sans-serif;letter-spacing:-.25px}
+.vicpro-owner-overview p{margin:7px 0;color:#c5d1e6;font-size:12px;line-height:1.75}
+.vicpro-owner-overview .muted{color:#93a4c0}
+.vicpro-owner-overview .vicpro-support-link{margin-top:13px;padding-top:11px;border-top:1px solid #2b3d5b}
+.vicpro-owner-overview a{color:#aebeff;text-decoration:underline;text-underline-offset:3px}
+.vicpro-owner-overview a:focus-visible{outline:3px solid #c2cdff;outline-offset:3px;border-radius:3px}
+.auth-screen{gap:0;justify-content:flex-start;overflow-y:auto}
+.auth-screen>.brand{margin-top:30px}
+.auth-screen .auth-language-panel{margin:0 auto 16px}
+.auth-screen .auth-card{margin:0 auto 28px}
+:root[data-theme="light"] .vicpro-owner-overview{background:linear-gradient(140deg,#fff,#f0f5fc);border-color:#ccd8e8}
+:root[data-theme="light"] .vicpro-owner-overview h2{color:#1b2940}
+:root[data-theme="light"] .vicpro-owner-overview p{color:#435572}
+:root[data-theme="light"] .vicpro-owner-overview .muted{color:#5a6a83}
+:root[data-theme="light"] .vicpro-owner-overview .vicpro-support-link{border-color:#d5deeb}
+:root[data-theme="light"] .vicpro-owner-overview a{color:#244f91}
+@media(max-width:600px){
+ .auth-screen{padding:16px}
+ .auth-screen>.brand{margin-top:8px;padding-bottom:18px}
+ .vicpro-owner-overview{width:100%;padding:15px;margin-bottom:13px}
+ .vicpro-owner-overview h2{font-size:16px}
+ .auth-screen .auth-card{width:100%;padding:24px;margin-bottom:18px}
+}
