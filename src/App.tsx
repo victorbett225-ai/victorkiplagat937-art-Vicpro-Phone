@@ -1479,10 +1479,11 @@ function openAssistantMenu(){setAssistantEmojiPicker(false);setTab('assistant-me
 function closeAssistantChat(){assistantDictationCancelledRef.current=true;assistantRecognitionRef.current?.stop?.();assistantRecognitionRef.current=null;setAssistantListening(false);setAssistantEmojiPicker(false);stopAssistantReadAloud(false);setTab('home');setActive(null);setInboxView('chats');setAnnouncement('VicPro AI Assistant chat closed. Home screen.');window.setTimeout(()=>document.getElementById('home-navigation')?.focus(),0);}
 function closeAssistantSettings(){setTab('assistant');setAnnouncement('VicPro AI Assistant settings closed. Back to chat.');window.setTimeout(()=>assistantInputRef.current?.focus(),80);}
 function chooseAssistantEmoji(emoji:string){setAssistantDraft(current=>current+emoji);setAssistantEmojiPicker(false);window.setTimeout(()=>assistantInputRef.current?.focus(),0);}
-function focusAssistantMenuFirst(event:any){const details=event.currentTarget as HTMLDetailsElement;if(details.open)window.setTimeout(()=>details.querySelector<HTMLElement>('[data-menu-item="true"]')?.focus(),0);}
+function focusAssistantMenuFirst(event:any){const details=event.currentTarget as HTMLDetailsElement;if(details.open)window.setTimeout(()=>details.querySelector<HTMLElement>('[data-menu-item="true"]:not(summary)')?.focus(),0);}
 function assistantMenuKeyDown(event:any,index?:number){
  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
  const group=(event.target as HTMLElement)?.closest?.('[data-keyboard-menu]') as HTMLElement|null;
+ if(group&&event.currentTarget!==group)return;
  if(!group&&typeof index==='number'){
   if(event.key==='ArrowDown'&&index===0){event.preventDefault();assistantMenuButtonRefs.current[1]?.focus();}
   else if(event.key==='ArrowUp'&&index===1){event.preventDefault();assistantMenuButtonRefs.current[0]?.focus();}
@@ -1591,7 +1592,7 @@ function clearAssistantData(){
 function setAssistantResponseFeedback(index:number,rating:'good'|'bad'){
  const next={...assistantFeedback,[String(index)]:rating};setAssistantFeedback(next);
  if(session?.user?.id&&activeAssistantChatId){try{localStorage.setItem('vicpro-assistant-feedback:'+session.user.id+':'+activeAssistantChatId,JSON.stringify(next));}catch{}}
- setAnnouncement(rating==='good'?'Thank you. You marked this AI response as helpful.':'Thank you. You marked this AI response as not helpful.');
+ setAnnouncement(rating==='good'?'Thank you for the response. You marked this answer as helpful.':'Thank you for your feedback. You marked this answer as not helpful.');
 }
 async function copyAssistantResponse(text:string){
  try{
