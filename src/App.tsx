@@ -1480,9 +1480,17 @@ function closeAssistantChat(){assistantDictationCancelledRef.current=true;assist
 function closeAssistantSettings(){setTab('assistant');setAnnouncement('VicPro AI Assistant settings closed. Back to chat.');window.setTimeout(()=>assistantInputRef.current?.focus(),80);}
 function chooseAssistantEmoji(emoji:string){setAssistantDraft(current=>current+emoji);setAssistantEmojiPicker(false);window.setTimeout(()=>assistantInputRef.current?.focus(),0);}
 function focusAssistantMenuFirst(event:any){const details=event.currentTarget as HTMLDetailsElement;if(details.open)window.setTimeout(()=>details.querySelector<HTMLElement>('[data-menu-item="true"]')?.focus(),0);}
-function assistantMenuKeyDown(event:any){
+function assistantMenuKeyDown(event:any,index?:number){
  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
- const group=(event.target as HTMLElement)?.closest?.('[data-keyboard-menu]') as HTMLElement|null;if(!group)return;
+ const group=(event.target as HTMLElement)?.closest?.('[data-keyboard-menu]') as HTMLElement|null;
+ if(!group&&typeof index==='number'){
+  if(event.key==='ArrowDown'&&index===0){event.preventDefault();assistantMenuButtonRefs.current[1]?.focus();}
+  else if(event.key==='ArrowUp'&&index===1){event.preventDefault();assistantMenuButtonRefs.current[0]?.focus();}
+  else if(event.key==='Home'){event.preventDefault();assistantMenuButtonRefs.current[0]?.focus();}
+  else if(event.key==='End'){event.preventDefault();assistantMenuButtonRefs.current[1]?.focus();}
+  return;
+ }
+ if(!group)return;
  const items=Array.from(group.querySelectorAll<HTMLElement>(':scope > [data-menu-item="true"], :scope > details > summary[data-menu-item="true"]'));if(!items.length)return;
  const current=items.indexOf(document.activeElement as HTMLElement);let next=current;
  if(event.key==='Home')next=0;else if(event.key==='End')next=items.length-1;else if(event.key==='ArrowDown')next=current<0?0:Math.min(items.length-1,current+1);else next=current<0?0:Math.max(0,current-1);
@@ -1634,7 +1642,7 @@ async function downloadAssistantSpeech(text:string,index:number){
   const encoderModule=await import('@breezystack/lamejs');const Encoder=(encoderModule as any).Mp3Encoder||(encoderModule as any).default?.Mp3Encoder;if(!Encoder)throw new Error('The MP3 encoder is not available.');
   const channelCount=Math.min(2,Math.max(1,decoded.numberOfChannels));const encoder=new Encoder(channelCount,decoded.sampleRate,128);const left=decoded.getChannelData(0);const right=channelCount>1?decoded.getChannelData(1):null;const parts:Uint8Array[]=[];const blockSize=1152;
   for(let offset=0;offset<decoded.length;offset+=blockSize){const end=Math.min(decoded.length,offset+blockSize);const toInt16=(source:Float32Array)=>{const samples=new Int16Array(end-offset);for(let i=offset;i<end;i++){const sample=Math.max(-1,Math.min(1,source[i]));samples[i-offset]=sample<0?sample*32768:sample*32767;}return samples;};const leftSamples=toInt16(left);const encoded=channelCount>1?encoder.encodeBuffer(leftSamples,toInt16(right!)):encoder.encodeBuffer(leftSamples);if(encoded?.length)parts.push(new Uint8Array(encoded));}
-  const flush=encoder.flush();if(flush?.length)parts.push(new Uint8Array(flush));const blob=new Blob(parts,{type:'audio/mpeg'});const chat=assistantChatsRef.current.find(item=>item.id===activeAssistantChatId);const safeName=(chat?.title||'vicpro-ai-chat').normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-|-$/g,'').slice(0,36)||'vicpro-ai-chat';const objectUrl=URL.createObjectURL(blob);const link=document.createElement('a');link.href=objectUrl;link.download=safeName+'-response-'+(index+1)+'.mp3';document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(objectUrl),2000);setAnnouncement('MP3 audio download started. It uses the '+assistantTtsVoice+' Groq narration voice.');
+  const flush=encoder.flush();if(flush?.length)parts.push(new Uint8Array(flush));const totalBytes=parts.reduce((sum,part)=>sum+part.length,0);const mp3Bytes=new Uint8Array(totalBytes);let mp3Offset=0;for(const part of parts){mp3Bytes.set(part,mp3Offset);mp3Offset+=part.length;}const blob=new Blob([mp3Bytes.buffer as ArrayBuffer],{type:'audio/mpeg'});const chat=assistantChatsRef.current.find(item=>item.id===activeAssistantChatId);const safeName=(chat?.title||'vicpro-ai-chat').normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-|-$/g,'').slice(0,36)||'vicpro-ai-chat';const objectUrl=URL.createObjectURL(blob);const link=document.createElement('a');link.href=objectUrl;link.download=safeName+'-response-'+(index+1)+'.mp3';document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(objectUrl),2000);setAnnouncement('MP3 audio download started. It uses the '+assistantTtsVoice+' Groq narration voice.');
  }catch(error:any){setAnnouncement(error?.message||'The spoken response could not be downloaded as MP3.');}
  finally{if(audioContext)try{await audioContext.close();}catch{}setAssistantDownloadingAudio(false);}
 }
