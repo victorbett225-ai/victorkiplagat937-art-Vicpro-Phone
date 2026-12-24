@@ -88,31 +88,74 @@ Deno.serve(async (request: Request) => {
       generateFile ? "The user has explicitly requested a downloadable file. Create the complete requested content as a real file artifact. Return ONLY a valid JSON object with keys reply and file. reply must be a short conversational sentence such as 'Your story is ready. Download it below.' file must be an object with fileName, format and content. Allowed formats are txt, md, csv, json, html and pdf; use the requested format when supported, otherwise use txt. Include the full finished document in file.content. Never replace the requested content with instructions about how the user could create it." : "Do not create a downloadable file unless the user explicitly asks for content to be prepared as a file or download.",
     ].join(" ");
 
-    const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": "Bearer " + groqKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "system", content: systemPrompt }, ...messages],
-        max_completion_tokens: generateFile ? 5000 : 1200,
-        ...(generateFile ? { response_format: { type: "json_object" } } : {}),
-        ...(useBrowserSearch ? { citation_options: "enabled", tools: [{ type: "browser_search" }], ...((forceBrowserSearch || needsLiveSearch) ? { tool_choice: "required" } : {}) } : {}),
-      }),
-      signal: AbortSignal.timeout(45_000),
+    const buildGroqRequest = (includeBrowserSearch: boolean) => ({
+      model,
+      messages: [{
+        role: "system",
+        content: includeBrowserSearch
+          ? systemPrompt
+          : systemPrompt.replace(
+            "Web search is available for this request. Use browser_search for current, recent, specialised, obscure or uncertain facts when it will improve accuracy. When the user explicitly asks to search the web, perform a web search before answering. Do not invent sources. Give a direct answer and include source citations or source links supplied by the search results when available.",
+            "Web search is unavailable for this response. Answer from your knowledge, be transparent when a current lookup is needed, and do not pretend to have searched or invent sources."
+          ),
+      }, ...messages],
+      max_completion_tokens: generateFile ? 5000 : 1200,
+      ...(generateFile ? { response_format: { type: "json_object" } } : {}),
+      ...(includeBrowserSearch ? {
+        citation_options: "enabled",
+        tools: [{ type: "browser_search" }],
+        ...((forceBrowserSearch || needsLiveSearch) ? { tool_choice: "required" } : {}),
+      } : {}),
     });
 
-    const result = await upstream.json().catch(() => null);
+    const callGroq = async (payload: Record<string, unknown>) => {
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + groqKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(45_000),
+      });
+      const body = await response.json().catch(() => null);
+      return { response, body };
+    };
+
+    let groqCall = await callGroq(buildGroqRequest(useBrowserSearch));
+    let webSearchFallback = false;
+
+    // A browser-search option can be rejected independently of normal chat.
+    // Keep the assistant usable by retrying once without web tools or citations.
+    if (!groqCall.response.ok && groqCall.response.status === 400 && useBrowserSearch && !generateFile) {
+      const rejectedReason = String(groqCall.body?.error?.message || groqCall.body?.error?.code || "invalid web-search request").slice(0, 240);
+      console.warn("Groq rejected browser_search; retrying as ordinary chat", rejectedReason);
+      groqCall = await callGroq(buildGroqRequest(false));
+      webSearchFallback = groqCall.response.ok;
+    }
+
+    const upstream = groqCall.response;
+    const result = groqCall.body;
     if (!upstream.ok) {
-      console.error("Groq request failed", upstream.status, result?.error?.type || result?.error?.code || "upstream error");
+      const upstreamMessage = String(result?.error?.message || result?.error?.code || result?.error?.type || "Unknown Groq API error").slice(0, 300);
+      console.error("Groq request failed", upstream.status, upstreamMessage, {
+        model,
+        browserSearchRequested: useBrowserSearch,
+        browserSearchFallbackAttempted: useBrowserSearch && !generateFile,
+        generateFile,
+      });
       if (upstream.status === 401) {
         console.error("Groq authentication failed (401). Replace GROQ_API_KEY in Supabase function secrets.");
         return jsonResponse({
           code: "GROQ_AUTH_FAILED",
           error: "Groq rejected the saved API key. Replace GROQ_API_KEY in Supabase Function Secrets with an active key from your GroqCloud account, save it, and try again.",
         }, 503);
+      }
+      if (upstream.status === 400) {
+        return jsonResponse({
+          code: "GROQ_INVALID_REQUEST",
+          error: "Groq rejected the assistant request: " + upstreamMessage,
+        }, 502);
       }
       const status = upstream.status === 429 ? 429 : 502;
       return jsonResponse({
