@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, Menu, ipcMain, dialog, Tray, nativeImage, Notification } from 'electron';
+import { app, BrowserWindow, shell, Menu, ipcMain, dialog, Tray, nativeImage, Notification, session } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -7,7 +7,6 @@ const WINDOWS_AUTOSTART_ARG = '--vicpro-start-hidden';
 // This app's incoming-call ringtone must work after Windows logs in and the main window is hidden.
 if (process.platform === 'win32') app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 let mainWindow: BrowserWindow | null = null;
-let testAccountWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
 const pendingAuthCallbacks: string[] = [];
@@ -301,43 +300,9 @@ if (!hasSingleInstanceLock) {
     return true;
   });
 
-  ipcMain.handle('vicpro:open-test-account', async (_event, targetId: unknown) => {
-    if (typeof targetId !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{2,31}$/.test(targetId)) {
-      throw new Error('A valid public VicPro ID is required to open the test account.');
-    }
-    if (testAccountWindow && !testAccountWindow.isDestroyed()) {
-      testAccountWindow.show();
-      testAccountWindow.focus();
-      return { opened: true, reused: true };
-    }
-    testAccountWindow = new BrowserWindow({
-      width: 1120,
-      height: 820,
-      minWidth: 850,
-      minHeight: 650,
-      title: 'VicPro Phone — Second Test Account',
-      backgroundColor: '#0b1020',
-      webPreferences: {
-        partition: 'persist:vicpro-phone-test-account',
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true
-      }
-    });
-    configureExternalLinks(testAccountWindow);
-    testAccountWindow.on('closed', () => { testAccountWindow = null; });
-    if (app.isPackaged) {
-      await testAccountWindow.loadFile(path.join(__dirname, '../dist/index.html'), {
-        query: { testAccount: '1', target: targetId }
-      });
-    } else {
-      await testAccountWindow.loadURL('http://127.0.0.1:5173/?testAccount=1&target=' + encodeURIComponent(targetId));
-    }
-    return { opened: true, reused: false };
-  });
 
   app.whenReady().then(() => {
+    void session.fromPartition('persist:vicpro-phone-test-account').clearStorageData().catch(error => writeStartupLog('Could not clear retired temporary test-account storage', error));
     app.setAppUserModelId('com.vicpro.phone');
     if (process.platform === 'win32' && app.isPackaged) {
       app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
