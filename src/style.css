@@ -840,3 +840,6 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
  .contact-info-actions{flex-direction:column;align-items:stretch}
  .close-chat-bottom{align-self:stretch;margin:0 12px 12px}
 }
+
+/* Restored downloadable AI voice controls. */
+.assistant-voice-controls{display:grid;gap:9px;min-width:min(350px,100%)}.assistant-voice-controls select{width:100%;padding:10px;background:#0b1428;border:1px solid #405476;border-radius:8px;color:#edf2ff}.assistant-voice-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.assistant-voice-library{align-items:flex-start}.assistant-voice-help{font-size:11px;line-height:1.55}
