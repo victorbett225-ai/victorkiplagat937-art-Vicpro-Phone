@@ -2,6 +2,9 @@ name: Build VicPro Phone Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
     paths:
@@ -46,8 +49,10 @@ jobs:
         run: |
           mkdir -p release
           cp android/app/build/outputs/apk/debug/app-debug.apk "release/VicPro-Phone-Android-$(node -p "require('./package.json').version").apk"
+          cp "release/VicPro-Phone-Android-$(node -p "require('./package.json').version").apk" release/VicPro-Phone-Android.apk
           cd release
           sha256sum VicPro-Phone-Android-*.apk > VicPro-Phone-Android-$(node -p "require('../package.json').version").apk.sha256
+          sha256sum VicPro-Phone-Android.apk > VicPro-Phone-Android.apk.sha256
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -58,7 +63,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish Android APK download
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,10 +72,12 @@ jobs:
           tag="v$version"
           apk="release/VicPro-Phone-Android-$version.apk"
           checksum="$apk.sha256"
+          stable_apk="release/VicPro-Phone-Android.apk"
+          stable_checksum="$stable_apk.sha256"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" "$apk" "$checksum" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$tag" "$apk" "$checksum" "$stable_apk" "$stable_checksum" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            if ! gh release create "$tag" "$apk" "$checksum" --repo "$GITHUB_REPOSITORY" --title "VicPro Phone $version" --notes "Android APK test build for VicPro Phone $version. This initial APK is debug-signed for sideload testing; a permanent release-signing key is required for seamless future APK updates." --target "$GITHUB_SHA"; then
-              gh release upload "$tag" "$apk" "$checksum" --repo "$GITHUB_REPOSITORY" --clobber
+            if ! gh release create "$tag" "$apk" "$checksum" "$stable_apk" "$stable_checksum" --repo "$GITHUB_REPOSITORY" --title "VicPro Phone $version" --notes "Android APK test build for VicPro Phone $version. This initial APK is debug-signed for sideload testing; a permanent release-signing key is required for seamless future APK updates." --target "$GITHUB_SHA"; then
+              gh release upload "$tag" "$apk" "$checksum" "$stable_apk" "$stable_checksum" --repo "$GITHUB_REPOSITORY" --clobber
             fi
           fi
