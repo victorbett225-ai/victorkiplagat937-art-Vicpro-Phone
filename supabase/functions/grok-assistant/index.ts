@@ -64,7 +64,7 @@ Deno.serve(async (request: Request) => {
     }
 
     const visualImage = typeof body.visualImage === "string" ? body.visualImage : "";
-    const visualMode = body.visualMode === "screen" ? "screen" : "camera";
+    const visualMode = body.visualMode === "screen" ? "screen" : body.visualMode === "attachment" ? "attachment" : "camera";
     if (visualImage) {
       const prefix = "data:image/jpeg;base64,";
       const base64 = visualImage.startsWith(prefix) ? visualImage.slice(prefix.length) : "";
@@ -91,7 +91,9 @@ Deno.serve(async (request: Request) => {
     const visualInstruction = visualImage
       ? (visualMode === "screen"
         ? "The user has explicitly shared one still image from a screen or application window for this request. Describe what is visibly present and answer the user's question using that image. Read visible text only when legible, distinguish what you can actually see from guesses, and say when text is too small or unclear. Do not claim to inspect other parts of the screen or the user's device."
-        : "The user has explicitly captured one still image from their camera for this request. Describe the visible scene, room, objects, colours, layout and legible text, then answer the user's question. If a person is visible, describe only non-sensitive visible details such as clothing, posture and position. Never identify a person, match them to a known identity, or infer sensitive traits such as race, ethnicity, religion, health, disability, sexual orientation or criminality. Do not guess when details are unclear.")
+        : visualMode === "attachment"
+          ? "The user attached an image or video to this request. Analyze the visible content in the provided image. If the attachment is a video, only one representative still frame is provided, not the whole video or its audio; do not claim to know what happens before or after that frame. Describe visible details carefully, distinguish observation from inference, and say when details are unclear. If a person is visible, describe only non-sensitive visible details such as clothing, posture and position. Never identify a person or infer sensitive traits."
+          : "The user has explicitly captured one still image from their camera for this request. Describe the visible scene, room, objects, colours, layout and legible text, then answer the user's question. If a person is visible, describe only non-sensitive visible details such as clothing, posture and position. Never identify a person, match them to a known identity, or infer sensitive traits such as race, ethnicity, religion, health, disability, sexual orientation or criminality. Do not guess when details are unclear.")
       : "";
     const explicitSearch = body.forceWebSearch === true || /\b(?:search (?:the )?web|search online|look up online|browse the web|find this online|web search)\b/i.test(latestUserMessage);
     const autoWebSearch = !visualImage && body.webSearch === true;

@@ -799,3 +799,33 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
 .assistant-voice-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .assistant-voice-help{max-width:70ch}
 @media(max-width:680px){.assistant-visual-actions{flex-direction:column}.assistant-visual-actions button{width:100%}.assistant-visual-preview{max-height:240px}}
+
+/* VicPro 0.6.8 conversation and contact-info controls */
+.chat-item-row{min-height:84px;cursor:default;align-items:center;gap:9px}
+.chat-item-row:focus-visible{outline:3px solid #aab7ff;outline-offset:-3px}
+.chat-row-actions{display:flex;flex-direction:column;gap:5px;flex-shrink:0}
+.chat-row-actions button{font-size:10px;min-width:82px;padding:7px 8px}
+.chat-list-last-activity{font-size:9px;color:#6f7f9b}
+.conversation-close-actions{display:flex;justify-content:flex-end;padding:6px 18px 16px;border-top:1px solid #26334c}
+.conversation-close-actions button{min-width:125px}
+.contact-info-open{display:inline-flex;align-items:center;gap:6px}
+.contact-info-dialog,.status-viewer-dialog{max-height:min(88vh,760px);overflow:auto}
+.contact-info-profile{display:grid;justify-items:center;text-align:center;gap:8px;padding:12px 8px;border-bottom:1px solid #26334c}
+.contact-info-avatar{width:92px;height:92px;object-fit:cover;border-radius:50%;display:block}
+.contact-info-avatar-placeholder{width:92px;height:92px;font-size:24px}
+.contact-info-profile h3{font-size:18px;margin:2px 0}
+.contact-info-profile p{max-width:520px;font-size:12px;line-height:1.6;color:#aebbd1;margin:0}
+.contact-info-details{display:grid;gap:0;margin:0}
+.contact-info-details>div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:10px 4px;border-bottom:1px solid #26334c}
+.contact-info-details dt{font-size:11px;color:#8998b2}
+.contact-info-details dd{margin:0;font-size:12px;overflow-wrap:anywhere}
+.contact-info-actions{display:flex;flex-wrap:wrap;gap:8px;padding:14px 0}
+.contact-status-item{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid #26334c}
+.contact-status-item img,.contact-status-item video{width:100%;max-height:360px;object-fit:contain;border-radius:10px;background:#080d18}
+.contact-status-item small{font-size:10px;color:#8e9bb4}
+@media(max-width:900px){.messaging{grid-template-columns:260px minmax(0,1fr)}.chat-row-actions button{min-width:72px}.chat-item-row{gap:7px}}
+@media(max-width:640px){.chat-item-row{flex-wrap:wrap}.chat-row-actions{margin-left:48px;flex-direction:row}.contact-info-details>div{grid-template-columns:95px minmax(0,1fr)}}
+
+.contact-info-composer-button{display:inline-flex;align-items:center;gap:6px;padding:7px 8px;border-radius:7px;background:#1b2948;color:#b9c6eb;font-size:11px;white-space:nowrap}
+.contact-info-composer-button span{display:inline}
+.composer .contact-info-composer-button:focus-visible,.composer .attach:focus-visible,.composer input:focus-visible{outline:3px solid #aab7ff;outline-offset:2px}
