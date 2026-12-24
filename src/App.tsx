@@ -561,21 +561,21 @@ async function updateCallHistory(callId:string,status:string){
 }
 async function sendPasswordRecoveryCode(){
  if(!supabase){setError('Connect your Supabase project first.');return;}
- const email=identity.trim().toLowerCase();if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){setError('Enter the email address registered to your VicPro account.');return;}
+ const email=identity.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setError('Enter the email address registered to your VicPro account.');return;}
  setBusy(true);setError('');setAuthNotice('');
  try{const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:getAuthRedirectUrl()});if(error)throw error;setIdentity(email);setRecoveryCode('');setAuthRecoveryStep('code');setAuthNotice('A six-digit recovery code has been requested. Check your inbox and spam folder, then paste the code here.');setAnnouncement('A password recovery code has been requested. Check your email inbox.');window.setTimeout(()=>document.getElementById('recovery-code')?.focus(),80);}
  catch(e:any){const message=e?.message||'The recovery email could not be requested.';setError(message);setAnnouncement(message);}
  finally{setBusy(false);}
 }
 async function verifyPasswordRecoveryCode(){
- if(!supabase)return;const email=identity.trim().toLowerCase(),token=recoveryCode.trim();if(!/^\\d{6}$/.test(token)){setError('Enter the six-digit code from your recovery email.');return;}
+ if(!supabase)return;const email=identity.trim().toLowerCase(),token=recoveryCode.trim();if(!/^\d{6}$/.test(token)){setError('Enter the six-digit code from your recovery email.');return;}
  setBusy(true);setError('');setAuthNotice('');
  try{const {error}=await supabase.auth.verifyOtp({email,token,type:'recovery'});if(error)throw error;setAuthRecoveryStep('password');setAnnouncement('Verification successful. Enter your new password.');window.setTimeout(()=>document.getElementById('recovery-new-password')?.focus(),80);}
  catch(e:any){const message=e?.message||'The recovery code is incorrect or has expired. Request a new code and try again.';setError(message);setAnnouncement(message);}
  finally{setBusy(false);}
 }
 async function saveRecoveredPassword(){
- if(!supabase)return;if(recoveryPassword.length<8||!/(?=.*[A-Za-z])(?=.*\\d)/.test(recoveryPassword)){setError('Use at least eight characters, including at least one letter and one number.');return;}
+ if(!supabase)return;if(recoveryPassword.length<8||!/(?=.*[A-Za-z])(?=.*\d)/.test(recoveryPassword)){setError('Use at least eight characters, including at least one letter and one number.');return;}
  if(recoveryPassword!==recoveryConfirmPassword){setError('The new password and confirmation do not match.');return;}
  setBusy(true);setError('');setAuthNotice('');
  try{const {error}=await supabase.auth.updateUser({password:recoveryPassword});if(error)throw error;const {error:signOutError}=await supabase.auth.signOut({scope:'local'});if(signOutError)throw signOutError;setAuthRecoveryStep(null);setMode('login');setAuthMode('password');setPassword('');setConfirmPassword('');setRecoveryCode('');setRecoveryPassword('');setRecoveryConfirmPassword('');setAuthNotice('Your password has been changed. Sign in with your email address and new password.');setAnnouncement('Your password has been changed. You can now sign in with your new password.');window.setTimeout(()=>document.getElementById('account-password')?.focus(),80);}
@@ -1641,7 +1641,7 @@ function clearAssistantData(){
  try{for(const storageKey of Object.keys(localStorage)){if(storageKey.startsWith('vicpro-assistant-'))localStorage.removeItem(storageKey);}}
  catch{setAnnouncement('Some assistant data could not be removed from this device.');}
  assistantChatsRef.current=[];setAssistantChats([]);setActiveAssistantChatId(null);setAssistantMessages([]);setAssistantFeedback({});setAssistantDraft('');
- setSelectedAssistantVoice('');localStorage.removeItem('vicpro-assistant-voice');setAssistantAutoRead(true);localStorage.setItem('vicpro-assistant-auto-read','true');setAssistantAutoWebSearch(false);localStorage.removeItem('vicpro-assistant-web-access');setAssistantForceWebSearch(false);
+ setSelectedAssistantVoices({});localStorage.removeItem('vicpro-assistant-voices-by-language');void getPiperTts().then((tts:any)=>tts.flush()).then(()=>setPiperDownloadedVoices([])).catch(()=>setAnnouncement('Some downloaded voice files could not be removed.'));setAssistantAutoRead(true);localStorage.setItem('vicpro-assistant-auto-read','true');setAssistantAutoWebSearch(false);localStorage.removeItem('vicpro-assistant-web-access');setAssistantForceWebSearch(false);
  createNewAssistantChat();setAnnouncement('VicPro AI Assistant data was deleted. Your assistant is ready as a fresh new chat.');
 }
 function setAssistantResponseFeedback(index:number,rating:'good'|'bad'){
@@ -1747,7 +1747,7 @@ const filtered=useMemo(()=>chats.filter(c=>(c.title+' '+(c.last_message||'')).to
  <button type="button" className="primary full" disabled={busy||!identity.trim()} onClick={()=>void sendPasswordRecoveryCode()}>{busy?'Sending…':'Send verification code'}</button><button type="button" className="text-button" disabled={busy} onClick={()=>{setAuthRecoveryStep(null);setError('');setAuthNotice('');}}>Back to sign in</button>
  </>:authRecoveryStep==='code'?<>
  <h3>Enter your recovery code</h3><p>We sent a six-digit code to {identity}. Copy it from your inbox and paste it below. Press Enter or choose Verify code.</p>
- <label htmlFor="recovery-code">Six-digit verification code</label><input id="recovery-code" aria-label="Six-digit verification code" autoFocus type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={recoveryCode} onChange={event=>setRecoveryCode(event.target.value.replace(/\\D/g,'').slice(0,6))} onKeyDown={event=>{if(event.key==='Enter')void verifyPasswordRecoveryCode();}}/>
+ <label htmlFor="recovery-code">Six-digit verification code</label><input id="recovery-code" aria-label="Six-digit verification code" autoFocus type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={recoveryCode} onChange={event=>setRecoveryCode(event.target.value.replace(/\D/g,'').slice(0,6))} onKeyDown={event=>{if(event.key==='Enter')void verifyPasswordRecoveryCode();}}/>
  <button type="button" className="primary full" disabled={busy||recoveryCode.length!==6} onClick={()=>void verifyPasswordRecoveryCode()}>{busy?'Verifying…':'Verify code'}</button><button type="button" className="secondary-action" disabled={busy} onClick={()=>void sendPasswordRecoveryCode()}>Send a new code</button><button type="button" className="text-button" disabled={busy} onClick={()=>{setAuthRecoveryStep('email');setRecoveryCode('');setError('');}}>Change email address</button>
  </>:authRecoveryStep==='password'?<>
  <h3>Choose a new password</h3><p>Your email code was verified. Enter and confirm your new password, then save it.</p>
