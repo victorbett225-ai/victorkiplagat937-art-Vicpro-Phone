@@ -3,7 +3,7 @@ import {FileText} from 'lucide-react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 type ChatReference={id:string;title:string};
-type Attachment={id:string;message_id:string;conversation_id:string;uploaded_by:string;bucket_id:string;object_path:string;file_name:string;mime_type:string;file_size:number;created_at:string;view_once:boolean;signedUrl:string|null};
+type Attachment={id:string;message_id:string;conversation_id:string;uploaded_by:string;bucket_id:string;object_path:string;file_name:string;mime_type:string;file_size:number;created_at:string;view_once:boolean;signedUrl:string|null;messages?:{expires_at:string|null}};
 type MediaKind='audio'|'video'|'image'|'document';
 type MediaItem=Attachment & {kind:MediaKind;conversationTitle:string};
 type Props={client:SupabaseClient;userId:string;chats:ChatReference[];onClose:()=>void};
@@ -33,11 +33,14 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
       try{
         const conversationIds=chats.map(chat=>chat.id);
         if(!conversationIds.length){if(active)setItems([]);return;}
-        const {data,error:queryError}=await client.from('message_attachments').select('*').in('conversation_id',conversationIds).eq('view_once',false).order('created_at',{ascending:false}).limit(300);
+        const {data,error:queryError}=await client .from('message_attachments').select('*,messages!inner(expires_at)').in('conversation_id',conversationIds).eq('view_once',false).order('created_at',{ascending:false}).limit(300);
         if(queryError)throw queryError;
         const rows=(data||[]) as Attachment[];
         const prepared=await Promise.all(rows.map(async row=>{
-          const {data:signed,error:signedError}=await client.storage.from(row.bucket_id).createSignedUrl(row.object_path,3600);
+          const expiresAt=row.messages?.expires_at||null;
+          const remaining=expiresAt?Math.floor((new Date(expiresAt).getTime()-Date.now())/1000):3600;
+          if(expiresAt&&remaining<=0)return {...row,signedUrl:null,kind:getKind(row.mime_type),conversationTitle:conversationNames.get(row.conversation_id)||'Conversation'};
+          const {data:signed,error:signedError}=await client.storage.from(row.bucket_id).createSignedUrl(row.object_path,Math.max(1,Math.min(3600,remaining)));
           return {...row,signedUrl:signedError?null:signed?.signedUrl||null,kind:getKind(row.mime_type),conversationTitle:conversationNames.get(row.conversation_id)||'Conversation'};
         }));
         if(active){
