@@ -94,7 +94,7 @@ Deno.serve(async (request: Request) => {
         : "The user has explicitly captured one still image from their camera for this request. Describe the visible scene, room, objects, colours, layout and legible text, then answer the user's question. If a person is visible, describe only non-sensitive visible details such as clothing, posture and position. Never identify a person, match them to a known identity, or infer sensitive traits such as race, ethnicity, religion, health, disability, sexual orientation or criminality. Do not guess when details are unclear.")
       : "";
     const explicitSearch = body.forceWebSearch === true || /\b(?:search (?:the )?web|search online|look up online|browse the web|find this online|web search)\b/i.test(latestUserMessage);
-    const autoWebSearch = body.webSearch === true;
+    const autoWebSearch = !visualImage && body.webSearch === true;
     const sportsContext = /\b(?:epl|english premier league|premier league|football|soccer|champions league|europa league|fa cup|la liga|bundesliga|serie a|ligue 1|afcon|caf|world cup|nba|wnba|basketball|nfl|american football|rugby|cricket|tennis|formula 1|f1|motogp|baseball|volleyball|athletics)\b/i.test(latestUserMessage);
     const sportsLiveIntent = /\b(?:current|currently|latest|live|today|tonight|right now|standings?|leading|leader|top of (?:the )?(?:table|league)|fixtures?|scores?|results?|form|who\s+(?:is|are|won)|what\s+(?:is|are)\s+(?:the\s+)?score)\b/i.test(latestUserMessage) || /\b(?:epl|english premier league|premier league|champions league|europa league|fa cup|la liga|bundesliga|serie a|ligue 1|afcon|world cup|nba|wnba|nfl)\b.{0,30}\btable\b/i.test(latestUserMessage);
     const needsLiveSearch = /\b(latest|breaking news|today(?:'s)? news|weather|current(?:ly)?(?: status| time| date| price| exchange rate| law| regulation| schedule| president| prime minister| governor| ceo| office holder)?|today's date|who (?:is|are) (?:the )?(?:current )?(?:president|prime minister|governor|ceo)|(?:president|prime minister|governor|ceo) of [\w -]+|recent (?:news|updates|developments)|newest|most recent|this week|this month|up[- ]to[- ]date|right now)\b/i.test(latestUserMessage) || (sportsContext && sportsLiveIntent);
@@ -141,7 +141,7 @@ Deno.serve(async (request: Request) => {
               ? "Automatic web access is ON, but the live search tool could not complete this request. Do not pretend to have searched and do not present potentially outdated information as current. Explain briefly that live search is temporarily unavailable. You may still answer stable general knowledge questions, clearly separating them from facts that need current verification."
               : "Web search is unavailable for this response. Answer from your knowledge, be transparent when a current lookup is needed, and do not pretend to have searched or invent sources."
           ),
-      }, ...groqMessages]
+      }, ...groqMessages],
       max_completion_tokens: generateFile ? 5000 : 1200,
       ...(generateFile ? { response_format: { type: "json_object" } } : {}),
       ...(includeBrowserSearch ? {

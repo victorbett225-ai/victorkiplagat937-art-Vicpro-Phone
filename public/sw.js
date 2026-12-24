@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vicpro-phone-shell-v043';
+const CACHE_NAME = 'vicpro-phone-shell-v044';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './vicpro-icon.svg', './vicpro-icon-192.png', './vicpro-icon-512.png'];
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
