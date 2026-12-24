@@ -2,7 +2,7 @@ name: Deploy VicPro Phone web app
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/0.6.8-ai-chat-accessibility]
     paths:
       - '.env.production'
       - 'src/**'
@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: github-pages
+  group: github-pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,12 +38,13 @@ jobs:
       - name: Build browser app
         run: npm run build
       - name: Upload browser app for GitHub Pages
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true)
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true)
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true)
     needs: build
     runs-on: ubuntu-latest
     permissions:
