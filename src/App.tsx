@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState,type KeyboardEvent} from 'react';
+import {useEffect,useMemo,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {createClient, type SupabaseClient} from '@supabase/supabase-js';
 import ProfileSettings from './ProfileSettings';
 import MediaLibrary from './MediaLibrary';
@@ -1595,6 +1595,107 @@ function stopDescriberCamera(announce=true){
  setDescriberCameraActive(false);
  if(announce){setDescriberStatus('Camera is off.');setAnnouncement('VicPro AI Assistant camera stopped.');}
 }
+function stopAssistantReadAloud(announce=false){
+ try{const current=assistantUtteranceRef.current;if(current){current.onstart=null;current.onend=null;current.onerror=null;}window.speechSynthesis?.cancel?.();}catch{}
+ assistantUtteranceRef.current=null;assistantReadingKeyRef.current=null;setAssistantReadingKey(null);setAssistantSpeechStatus('idle');if(announce)setAnnouncement('Read aloud stopped.');
+}
+function readAssistantAnswer(text:string,key='assistant-preview',voiceOverride?:SpeechSynthesisVoice){
+ const detectedLanguage=detectAssistantSpeechLanguage(text,language),selectedId=selectedAssistantVoices[detectedLanguage]||'';
+ if(assistantReadingKeyRef.current===key){
+  if(window.speechSynthesis?.paused){window.speechSynthesis.resume();setAssistantSpeechStatus('speaking');setAnnouncement('Read aloud resumed.');return;}
+  if(window.speechSynthesis?.speaking){window.speechSynthesis.pause();setAssistantSpeechStatus('paused');setAnnouncement('Read aloud paused.');return;}
+ }
+ if(!('speechSynthesis' in window)){setAnnouncement('Speech voices are not available in this browser.');return;}
+ const synthesis=window.speechSynthesis;stopAssistantReadAloud(false);
+ try{
+  const voices=synthesis.getVoices();if(voices.length)setAvailableAssistantVoices(voices);
+  const selected=voices.find(voice=>selectedId===voice.name+'::'+voice.lang&&voice.lang.toLowerCase().split('-')[0]===detectedLanguage);
+  const languageMatches=voices.filter(voice=>voice.lang.toLowerCase().split('-')[0]===detectedLanguage);
+  const chosenVoice=voiceOverride||selected||languageMatches.find(voice=>voice.default)||languageMatches.find(voice=>/natural|neural/i.test(voice.name))||languageMatches[0];
+  if(!chosenVoice){setAssistantReadingKey(null);setAssistantSpeechStatus('idle');setAnnouncement('No '+detectedLanguage+' voice is available. Choose another available language or voice.');return;}
+  const utterance=new SpeechSynthesisUtterance(text);utterance.voice=chosenVoice;utterance.lang=chosenVoice.lang;utterance.rate=.95;utterance.pitch=1;utterance.volume=1;
+  assistantUtteranceRef.current=utterance;assistantReadingKeyRef.current=key;setAssistantReadingKey(key);setAssistantSpeechStatus('speaking');
+  utterance.onstart=()=>{if(assistantUtteranceRef.current===utterance)setAssistantSpeechStatus('speaking');};
+  utterance.onend=()=>{if(assistantUtteranceRef.current===utterance){assistantUtteranceRef.current=null;assistantReadingKeyRef.current=null;setAssistantReadingKey(null);setAssistantSpeechStatus('idle');setAnnouncement('Read aloud finished.');}};
+  utterance.onerror=(event)=>{if(assistantUtteranceRef.current===utterance){assistantUtteranceRef.current=null;assistantReadingKeyRef.current=null;setAssistantReadingKey(null);setAssistantSpeechStatus('idle');if(event.error!=='canceled'&&event.error!=='interrupted')setAnnouncement('The selected voice could not read this response. Refresh the voice list and try another voice.');}};
+  synthesis.speak(utterance);setAnnouncement('Reading the VicPro AI Assistant response aloud in '+detectedLanguage+'. Speak to interrupt.');
+ }catch{assistantUtteranceRef.current=null;assistantReadingKeyRef.current=null;setAssistantReadingKey(null);setAssistantSpeechStatus('idle');setAnnouncement('The selected voice could not be started.');}
+}
+function finishAssistantDictation(){
+ const recognition=assistantRecognitionRef.current;if(!recognition)return;assistantDictationStopRequestedRef.current=true;
+ setAnnouncement('Dictation stopped. Review the recognised text in the message box, then press Send when you are ready.');
+ try{recognition.stop();}catch{assistantRecognitionRef.current=null;setAssistantListening(false);}
+}
+function toggleAssistantVoiceInput(){
+ if(assistantVoiceModeRef.current){setAnnouncement('Stop Voice mode before starting a separate dictated message.');return;}
+ if(assistantRecognitionRef.current){finishAssistantDictation();return;}
+ const Recognition=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;
+ if(!Recognition){setAnnouncement('Dictation is not available in this browser. You can still type your message.');return;}
+ try{
+  const recognition=new Recognition();assistantDictationTextRef.current='';assistantDictationBaseRef.current=assistantDraft.trim();
+  assistantDictationFailedRef.current=false;assistantDictationCancelledRef.current=false;assistantDictationStopRequestedRef.current=false;assistantRecognitionRef.current=recognition;
+  recognition.lang=assistantSpeechLanguage[language]||'en-KE';recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
+  recognition.onresult=(event:any)=>{const phrases:string[]=[];for(let i=0;i<event.results.length;i++){const phrase=event.results[i]?.[0]?.transcript;if(phrase)phrases.push(phrase.trim());}assistantDictationTextRef.current=phrases.join(' ').trim();setAssistantDraft([assistantDictationBaseRef.current,assistantDictationTextRef.current].filter(Boolean).join(' '));};
+  recognition.onerror=(event:any)=>{if(event?.error==='no-speech'||(event?.error==='aborted'&&assistantDictationStopRequestedRef.current))return;assistantDictationFailedRef.current=true;setAnnouncement(event?.error==='not-allowed'?'Microphone permission was denied. Allow microphone access and try again.':'Dictation could not continue. You can type your message instead.');};
+  recognition.onend=()=>{
+   if(!assistantDictationCancelledRef.current&&!assistantDictationFailedRef.current&&!assistantDictationStopRequestedRef.current&&assistantRecognitionRef.current===recognition){try{recognition.start();return;}catch{}}
+   if(assistantRecognitionRef.current===recognition)assistantRecognitionRef.current=null;setAssistantListening(false);
+   const dictated=assistantDictationTextRef.current.trim();
+   if(!assistantDictationCancelledRef.current&&!assistantDictationFailedRef.current&&dictated){const combined=[assistantDictationBaseRef.current,dictated].filter(Boolean).join(' ');setAssistantDraft(combined);setAnnouncement('Dictation stopped. Review your message, then press Send to VicPro AI.');}
+   else if(!assistantDictationCancelledRef.current&&!assistantDictationFailedRef.current)setAnnouncement('Dictation stopped. No speech was captured.');
+   assistantDictationTextRef.current='';assistantDictationBaseRef.current='';assistantDictationCancelledRef.current=false;assistantDictationStopRequestedRef.current=false;
+  };
+  recognition.start();setAssistantListening(true);setAnnouncement('Dictation started. Speak your message, then press Stop dictation. Review the text and press Send separately.');window.setTimeout(()=>assistantInputRef.current?.focus(),0);
+ }catch{assistantDictationFailedRef.current=true;setAssistantListening(false);assistantRecognitionRef.current=null;setAnnouncement('Dictation could not start. Check microphone permission or type your message instead.');}
+}
+function clearAssistantVoiceSilenceTimer(){if(assistantVoiceSilenceTimerRef.current!==null){window.clearTimeout(assistantVoiceSilenceTimerRef.current);assistantVoiceSilenceTimerRef.current=null;}}
+function assistantVoiceTranscriptIsEcho(phrase:string){
+ const reply=assistantVoiceLastReplyRef.current.toLocaleLowerCase().replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim();
+ const candidate=phrase.toLocaleLowerCase().replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim();
+ if(candidate.length<12||reply.length<20)return false;if(reply.includes(candidate))return true;
+ const words=candidate.split(' ').filter(word=>word.length>2);if(words.length<4)return false;
+ const replyWords=new Set(reply.split(' '));return words.filter(word=>replyWords.has(word)).length/words.length>=0.72;
+}
+function stopAssistantVoiceMode(){
+ assistantVoiceModeRef.current=false;setAssistantVoiceModeActive(false);clearAssistantVoiceSilenceTimer();
+ assistantDictationCancelledRef.current=true;assistantDictationStopRequestedRef.current=true;const recognition=assistantRecognitionRef.current;if(recognition){try{recognition.stop();}catch{}}
+ assistantRecognitionRef.current=null;assistantDictationTextRef.current='';assistantDictationBaseRef.current='';setAssistantListening(false);stopAssistantReadAloud(false);setAnnouncement('VicPro AI Voice mode stopped.');
+}
+function startAssistantVoiceModeRecognition(){
+ if(!assistantVoiceModeRef.current||assistantRecognitionRef.current)return;
+ const Recognition=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;
+ if(!Recognition){assistantVoiceModeRef.current=false;setAssistantVoiceModeActive(false);setAnnouncement('Live Voice mode is not available in this browser. Use Dictate message and Send instead.');return;}
+ try{
+  const recognition=new Recognition();assistantDictationTextRef.current='';assistantDictationBaseRef.current='';
+  assistantDictationFailedRef.current=false;assistantDictationCancelledRef.current=false;assistantDictationStopRequestedRef.current=false;assistantRecognitionRef.current=recognition;
+  recognition.lang=assistantSpeechLanguage[language]||'en-KE';recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
+  recognition.onresult=(event:any)=>{
+   const phrases:string[]=[];for(let i=0;i<event.results.length;i++){const phrase=event.results[i]?.[0]?.transcript?.trim();if(phrase&&!assistantVoiceTranscriptIsEcho(phrase))phrases.push(phrase);}
+   const transcript=phrases.join(' ').trim();if(!transcript)return;
+   assistantDictationTextRef.current=transcript;setAssistantDraft(transcript);
+   if(assistantReadingKeyRef.current||assistantSpeechStatus!=='idle')stopAssistantReadAloud(false);
+   clearAssistantVoiceSilenceTimer();assistantVoiceSilenceTimerRef.current=window.setTimeout(()=>{if(assistantRecognitionRef.current===recognition){assistantDictationStopRequestedRef.current=true;try{recognition.stop();}catch{}}},1450);
+  };
+  recognition.onerror=(event:any)=>{
+   if(event?.error==='no-speech'||(event?.error==='aborted'&&assistantDictationStopRequestedRef.current))return;
+   if(event?.error==='not-allowed'||event?.error==='service-not-allowed'){assistantVoiceModeRef.current=false;setAssistantVoiceModeActive(false);setAnnouncement('Microphone permission was denied. Allow microphone access, then start Voice mode again.');}
+   else setAnnouncement('Voice mode could not continue listening. Check microphone permission and try again.');
+  };
+  recognition.onend=()=>{
+   clearAssistantVoiceSilenceTimer();if(assistantRecognitionRef.current===recognition)assistantRecognitionRef.current=null;setAssistantListening(false);
+   const transcript=assistantDictationTextRef.current.trim();assistantDictationTextRef.current='';assistantDictationBaseRef.current='';
+   if(!assistantVoiceModeRef.current)return;
+   if(transcript&&!assistantDictationCancelledRef.current&&!assistantDictationFailedRef.current){setAssistantDraft('');setAnnouncement('You finished speaking. VicPro AI is preparing its reply.');void sendAssistantMessage(transcript,true);}
+   else window.setTimeout(()=>{if(assistantVoiceModeRef.current&&!assistantRecognitionRef.current)startAssistantVoiceModeRecognition();},300);
+  };
+  recognition.start();setAssistantListening(true);
+ }catch{assistantRecognitionRef.current=null;assistantVoiceModeRef.current=false;setAssistantVoiceModeActive(false);setAssistantListening(false);setAnnouncement('Voice mode could not start. Check microphone permission and try again.');}
+}
+function toggleAssistantVoiceMode(){
+ if(assistantVoiceModeRef.current){stopAssistantVoiceMode();return;}
+ if(assistantRecognitionRef.current){setAnnouncement('Stop the current dictation before starting Voice mode.');return;}
+ assistantVoiceModeRef.current=true;setAssistantVoiceModeActive(true);setAnnouncement('VicPro AI Voice mode is on. Speak naturally. A short pause sends your turn; you can speak again to interrupt the read-aloud reply.');startAssistantVoiceModeRecognition();
+}
 function refreshAssistantVoices(){
  if(!('speechSynthesis' in window)){setAssistantVoiceStatus('Speech voices are not available in this browser.');return;}
  setAssistantVoiceStatus('Refreshing voices provided by your browser and operating system…');
@@ -1631,7 +1732,7 @@ function closeAssistantChat(){stopAssistantVoiceMode();assistantDictationCancell
 function closeAssistantMenu(){setTab('home');setActive(null);setInboxView('all');setAnnouncement('VicPro AI Assistant menu closed. Home screen.');window.setTimeout(()=>document.getElementById('home-navigation')?.focus(),80);}
 function closeAssistantSettings(){setTab('assistant');setAnnouncement('VicPro AI Assistant settings closed. Back to chat.');window.setTimeout(()=>assistantInputRef.current?.focus(),80);}
 function closeChatSettings(){closePanel();setAnnouncement('Chat settings closed.');}
-function handleChatListKeyDown(event:KeyboardEvent<HTMLButtonElement>,chat:Chat,control:'open'|'status'){
+function handleChatListKeyDown(event:ReactKeyboardEvent<HTMLButtonElement>,chat:Chat,control:'open'|'status'){
  if(event.key==='ArrowRight'&&control==='open'&&!chat.is_group){event.preventDefault();document.getElementById('chat-status-'+chat.id)?.focus();return;}
  if(event.key==='ArrowLeft'&&control==='status'){event.preventDefault();document.getElementById('chat-open-'+chat.id)?.focus();return;}
  if(event.key==='ArrowDown'||event.key==='ArrowUp'){
