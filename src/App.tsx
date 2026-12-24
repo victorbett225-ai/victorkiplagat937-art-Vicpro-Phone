@@ -1750,7 +1750,7 @@ function deleteAllAssistantChats(){
 }
 function clearAssistantData(){
  const userId=session?.user?.id as string|undefined;if(!userId||assistantBusy)return;
- if(!window.confirm('Delete this account's VicPro AI chats and response feedback? Your selected voices and Assistant preferences will be kept. Other VicPro accounts and their data will not be changed. Ordinary VicPro messages and your account will remain.')){setAnnouncement('Delete data cancelled.');return;}
+ if(!window.confirm("Delete this account's VicPro AI chats and response feedback? Your selected voices and Assistant preferences will be kept. Other VicPro accounts and their data will not be changed. Ordinary VicPro messages and your account will remain.")){setAnnouncement('Delete data cancelled.');return;}
  stopAssistantVoiceMode();assistantDictationCancelledRef.current=true;assistantRecognitionRef.current?.stop?.();assistantRecognitionRef.current=null;setAssistantListening(false);stopAssistantReadAloud(false);
  try{
   const chatPrefix='vicpro-assistant-thread:'+userId+':';const feedbackPrefix='vicpro-assistant-feedback:'+userId+':';
