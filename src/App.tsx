@@ -1513,7 +1513,7 @@ async function sendAssistantMessage(contentOverride?:string){
  setAssistantMessages(old=>[...old,{role:'user',content}]);setAssistantDraft('');setAssistantBusy(true);
  try{
   const generateFile=assistantWantsFile(content);
-  const explicitSearch=/\\b(?:search (?:the )?web|search online|look up online|browse the web|find this online|web search)\\b/i.test(content);
+  const explicitSearch=/\b(?:search (?:the )?web|search online|look up online|browse the web|find this online|web search)\b/i.test(content);
   const forceWebSearch=assistantForceWebSearch||explicitSearch;
   const webSearch=assistantAutoWebSearch||forceWebSearch;
   setAssistantForceWebSearch(false);
