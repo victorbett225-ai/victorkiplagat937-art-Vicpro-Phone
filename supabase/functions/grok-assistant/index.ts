@@ -70,8 +70,11 @@ Deno.serve(async (request: Request) => {
     const sportsLiveIntent = /\b(?:current|currently|latest|live|today|tonight|right now|standings?|leading|leader|top of (?:the )?(?:table|league)|fixtures?|scores?|results?|form|who\s+(?:is|are|won)|what\s+(?:is|are)\s+(?:the\s+)?score)\b/i.test(latestUserMessage) || /\b(?:epl|english premier league|premier league|champions league|europa league|fa cup|la liga|bundesliga|serie a|ligue 1|afcon|world cup|nba|wnba|nfl)\b.{0,30}\btable\b/i.test(latestUserMessage);
     const needsLiveSearch = /\b(latest|breaking news|today(?:'s)? news|weather|current(?:ly)?(?: status| time| date| price| exchange rate| law| regulation| schedule| president| prime minister| governor| ceo| office holder)?|today's date|who (?:is|are) (?:the )?(?:current )?(?:president|prime minister|governor|ceo)|(?:president|prime minister|governor|ceo) of [\w -]+|recent (?:news|updates|developments)|newest|most recent|this week|this month|up[- ]to[- ]date|right now)\b/i.test(latestUserMessage) || (sportsContext && sportsLiveIntent);
     const useBrowserSearch = !generateFile && (autoWebSearch || explicitSearch || needsLiveSearch);
-    const forceBrowserSearch = !generateFile && (explicitSearch || needsLiveSearch);
+    const forceBrowserSearch = !generateFile && (autoWebSearch || explicitSearch || needsLiveSearch);
     const kenyaDateTime = new Intl.DateTimeFormat("en-KE", { dateStyle: "full", timeStyle: "long", timeZone: "Africa/Nairobi" }).format(new Date());
+    const webSearchInstruction = autoWebSearch
+      ? "Automatic web access is ON. Before answering EVERY user question, you MUST use browser_search to look up the exact subject, even when it appears familiar or does not include the words latest or current. This includes news, Kenya and international politics, elections, public affairs, sports, general factual questions, people, companies, laws, prices and events. Prefer official primary sources and recent reputable reporting, compare dates, distinguish the date an event happened from the date an article was published, and never describe an old report as breaking news. Answer directly in the user's language, include useful source citations or links supplied by the search results, and say clearly when reliable current information could not be found. Web results improve freshness but do not guarantee that every claim is error-free."
+      : "Web search is available for this request. Use browser_search when the user explicitly requests a search or when current, recent, specialised, obscure or uncertain facts would benefit from verification. Do not invent sources. Give a direct answer and include source citations or source links supplied by the search results when available.";
     const systemPrompt = [
       "You are VicPro Assistant, the helpful conversational AI assistant inside VicPro Phone.",
       "Detect the language used in the latest user message on every request. Reply in that same language by default, even when the VicPro Phone interface is set to a different language.",
@@ -80,7 +83,7 @@ Deno.serve(async (request: Request) => {
       "Answer the exact question directly. For simple factual questions, give the answer first in one or two clear sentences. Do not tell the user how to find the answer when you can answer it yourself. Do not add generic instructions, unrelated background, or an unsolicited follow-up offer.",
       "The current date and time in Kenya is " + kenyaDateTime + ". If asked for the time or date in Kenya, state it directly using this value.",
       useBrowserSearch
-        ? "Web search is available for this request. Use browser_search for current, recent, specialised, obscure or uncertain facts when it will improve accuracy. When the user explicitly asks to search the web, perform a web search before answering. Do not invent sources. Give a direct answer and include source citations or source links supplied by the search results when available."
+        ? webSearchInstruction
         : "Web search is not enabled for this request. Answer from your knowledge, and be transparent when a fact may have changed or needs a live lookup.",
       "Do not claim to be a human or to have performed actions in the user's account.",
       "You cannot read VicPro chats, contacts, files, microphone, camera, or call history unless the user includes their contents in the current request.",
@@ -97,8 +100,10 @@ Deno.serve(async (request: Request) => {
         content: includeBrowserSearch
           ? systemPrompt
           : systemPrompt.replace(
-            "Web search is available for this request. Use browser_search for current, recent, specialised, obscure or uncertain facts when it will improve accuracy. When the user explicitly asks to search the web, perform a web search before answering. Do not invent sources. Give a direct answer and include source citations or source links supplied by the search results when available.",
-            "Web search is unavailable for this response. Answer from your knowledge, be transparent when a current lookup is needed, and do not pretend to have searched or invent sources."
+            webSearchInstruction,
+            autoWebSearch
+              ? "Automatic web access is ON, but the live search tool could not complete this request. Do not pretend to have searched and do not present potentially outdated information as current. Explain briefly that live search is temporarily unavailable. You may still answer stable general knowledge questions, clearly separating them from facts that need current verification."
+              : "Web search is unavailable for this response. Answer from your knowledge, be transparent when a current lookup is needed, and do not pretend to have searched or invent sources."
           ),
       }, ...messages],
       max_completion_tokens: generateFile ? 5000 : 1200,
