@@ -1,4 +1,5 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState,type KeyboardEvent} from 'react';
+import {FileText} from 'lucide-react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 type ChatReference={id:string;title:string};
@@ -70,7 +71,7 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
     if(item.kind==='audio'||item.kind==='video')setNotice('Playing '+item.file_name+'. Use Enter to pause or resume. Use the Up and Down arrows to move between media items.');
     else setNotice(item.kind==='image'?'Photo selected. The preview is shown alongside the media list.':'File selected. Use Open or Download to view it.');
   }
-  function onItemKeyDown(event:React.KeyboardEvent<HTMLButtonElement>,index:number,item:MediaItem){
+  function onItemKeyDown(event:KeyboardEvent<HTMLButtonElement>,index:number,item:MediaItem){
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
       event.preventDefault();
       const next=Math.max(0,Math.min(filteredItems.length-1,index+(event.key==='ArrowDown'?1:-1)));
