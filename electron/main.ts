@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, Menu, ipcMain, dialog, Tray, nativeImage } from 'electron';
+import { app, BrowserWindow, shell, Menu, ipcMain, dialog, Tray, nativeImage, Notification } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -271,6 +271,25 @@ if (!hasSingleInstanceLock) {
   });
 
   ipcMain.on('vicpro:show-window', () => showMainWindow());
+
+  ipcMain.handle('vicpro:notify', (event, rawTitle: unknown, rawBody: unknown) => {
+    if (!mainWindow || event.sender.id !== mainWindow.webContents.id) {
+      throw new Error('Only the main VicPro Phone window can request desktop notifications.');
+    }
+    if (!Notification.isSupported()) return false;
+    const title = typeof rawTitle === 'string' ? rawTitle.slice(0, 100) : 'VicPro Phone';
+    const body = typeof rawBody === 'string' ? rawBody.slice(0, 500) : 'You have a new VicPro notification.';
+    const notification = new Notification({ title, body, silent: false });
+    notification.on('click', showMainWindow);
+    notification.show();
+    if (tray) {
+      tray.setToolTip('VicPro Phone — new notification');
+      setTimeout(() => {
+        if (tray) tray.setToolTip('VicPro Phone — running in the background');
+      }, 8000);
+    }
+    return true;
+  });
 
   ipcMain.handle('vicpro:open-external-auth', async (_event, rawUrl: unknown) => {
     if (typeof rawUrl !== 'string') throw new Error('A valid sign-in address is required.');
