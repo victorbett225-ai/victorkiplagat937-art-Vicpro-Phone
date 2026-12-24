@@ -643,8 +643,25 @@ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
  setBusy(true);setError('');
  const providerName=provider==='azure'?'Microsoft':provider==='apple'?'Apple':'Google';
  try{
+  // Check the project's public Auth settings first so users see an actionable
+  // message in VicPro instead of being sent to Supabase's raw provider error page.
+  // The endpoint exposes only enabled/disabled flags, never provider secrets.
+  if(url&&key){
+   try{
+    const settingsResponse=await fetch(url.replace(/\\/+$/,'')+'/auth/v1/settings',{headers:{apikey:key,Accept:'application/json'},cache:'no-store'});
+    if(settingsResponse.ok){
+     const authSettings=await settingsResponse.json();
+     if(authSettings?.external?.[provider]===false){
+      throw new Error(providerName+' provider is not enabled in Supabase. Open Authentication → Sign In / Providers, enable '+providerName+', and enter its Client ID and Client Secret there. Then retry.');
+     }
+    }
+   }catch(settingsError:any){
+    if(/provider is not enabled/i.test(settingsError?.message||''))throw settingsError;
+    // A transient settings-endpoint failure must not block the normal OAuth flow.
+   }
+  }
   const desktop=!!window.vicpro?.platform;
-  const scopes=provider==='google'?'email profile':provider==='apple'?'email name':'email';
+  const scopes=provider==='google'?'openid email profile':provider==='apple'?'email name':'email';
   const queryParams=provider==='google'?{prompt:'select_account'}:undefined;
   const {data,error}=await supabase.auth.signInWithOAuth({provider,options:{
     redirectTo:getAuthRedirectUrl(),scopes,queryParams,skipBrowserRedirect:true
