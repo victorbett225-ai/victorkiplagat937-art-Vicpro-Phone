@@ -1425,7 +1425,7 @@ async function startCall(kind:'voice'|'video'){
   assistantUtteranceRef.current=null;assistantReadingKeyRef.current=null;setAssistantReadingKey(null);setAssistantSpeechStatus('idle');
   if(announce)setAnnouncement('Read aloud stopped.');
  }
- function readAssistantAnswer(text:string,key='assistant-preview'){
+ function readAssistantAnswer(text:string,key='assistant-preview',voiceOverride?:SpeechSynthesisVoice){
   if(!('speechSynthesis' in window)){setAnnouncement('Read aloud is not supported by this browser.');return;}
   const synthesis=window.speechSynthesis;
   if(assistantReadingKeyRef.current===key){
@@ -1440,7 +1440,7 @@ async function startCall(kind:'voice'|'video'){
    const selectedId=selectedAssistantVoices[detectedLanguage]||'';
    const selected=voices.find(voice=>selectedId===voice.name+'::'+voice.lang&&voice.lang.toLowerCase().split('-')[0]===detectedLanguage);
    const languageMatches=voices.filter(voice=>voice.lang.toLowerCase().split('-')[0]===detectedLanguage);
-   const chosenVoice=selected||languageMatches.find(voice=>voice.default)||languageMatches.find(voice=>/natural|neural/i.test(voice.name))||languageMatches[0];
+   const chosenVoice=voiceOverride||selected||languageMatches.find(voice=>voice.default)||languageMatches.find(voice=>/natural|neural/i.test(voice.name))||languageMatches[0];
    if(!chosenVoice){
     setAssistantReadingKey(null);setAssistantSpeechStatus('idle');
     setAnnouncement('No '+detectedLanguage+' device voice is available. Open VicPro AI Voices, refresh the list and choose a voice for this language.');
@@ -1536,7 +1536,7 @@ function previewSelectedAssistantVoice(){
  const selected=availableAssistantVoices.find(voice=>voice.name+'::'+voice.lang===voiceId);
  if(!selected){setAnnouncement('Choose a voice for this language before previewing it.');return;}
  const samples:Record<string,string>={en:'Hello! This is a preview of the voice you selected for VicPro Phone.',sw:'Habari! Hii ni sauti uliyochagua kwa VicPro Phone.',fr:'Bonjour ! Ceci est un aperçu de la voix que vous avez choisie.',es:'¡Hola! Esta es una muestra de la voz que has elegido.',de:'Hallo! Dies ist eine Vorschau der ausgewählten Stimme.',nl:'Hallo! Dit is een voorbeeld van de stem die je hebt gekozen.',fi:'Hei! Tämä on esikatselu valitsemastasi äänestä.'};
- readAssistantAnswer(samples[assistantVoiceLanguageFilter]||samples.en,'assistant-selected-voice-preview');
+ readAssistantAnswer(samples[assistantVoiceLanguageFilter]||samples.en,'assistant-selected-voice-preview',selected);
 }
 function openAssistantMenu(){setAssistantEmojiPicker(false);setTab('assistant-menu');setActive(null);window.setTimeout(()=>assistantMenuButtonRefs.current[0]?.focus(),80);}
 function closeAssistantChat(){assistantDictationCancelledRef.current=true;assistantRecognitionRef.current?.stop?.();assistantRecognitionRef.current=null;setAssistantListening(false);setAssistantEmojiPicker(false);stopAssistantReadAloud(false);setTab('assistant-menu');setAnnouncement('VicPro AI Assistant chat closed. Assistant menu.');window.setTimeout(()=>assistantMenuButtonRefs.current[0]?.focus(),80);}
