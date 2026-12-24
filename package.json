@@ -1,6 +1,6 @@
 {
   "name": "vicpro-phone",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "private": true,
   "description": "Accessible messaging, internet voice/video and Android installation for VicPro Phone",
   "main": "dist-electron/main.js",
