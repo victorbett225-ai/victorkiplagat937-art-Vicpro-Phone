@@ -648,7 +648,8 @@ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
   // The endpoint exposes only enabled/disabled flags, never provider secrets.
   if(url&&key){
    try{
-    const settingsResponse=await fetch(url.replace(/\\/+$/,'')+'/auth/v1/settings',{headers:{apikey:key,Accept:'application/json'},cache:'no-store'});
+    const settingsBaseUrl=url.endsWith('/')?url.slice(0,-1):url;
+    const settingsResponse=await fetch(settingsBaseUrl+'/auth/v1/settings',{headers:{apikey:key,Accept:'application/json'},cache:'no-store'});
     if(settingsResponse.ok){
      const authSettings=await settingsResponse.json();
      if(authSettings?.external?.[provider]===false){
