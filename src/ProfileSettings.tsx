@@ -4,6 +4,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 type Contact={id:string;display_name:string;email?:string|null;phone?:string|null};
 type ProfileData={display_name?:string|null;about?:string|null;profile_visibility?:'public'|'contacts'|'private';avatar_url?:string|null};
 type StatusRow={id:string;owner_id:string;status_type:'text'|'image'|'video';text_content:string|null;media_path:string|null;media_mime_type:string|null;created_at:string;expires_at:string;audience_mode:'all'|'selected';signedUrl?:string|null};
+type ContactStatusRow=StatusRow & {ownerName:string};
 type Props={
   client:SupabaseClient;
   userId:string;
@@ -29,6 +30,7 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
   const [audienceMode,setAudienceMode]=useState<'all'|'selected'>('all');
   const [selectedContacts,setSelectedContacts]=useState<string[]>([]);
   const [statuses,setStatuses]=useState<StatusRow[]>([]);
+  const [contactStatuses,setContactStatuses]=useState<ContactStatusRow[]>([]);
   const [statusBusy,setStatusBusy]=useState(false);
   const [notice,setNotice]=useState('');
   const [error,setError]=useState('');
@@ -69,12 +71,25 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
           return {...row,signedUrl:signedError?null:signed?.signedUrl||null};
         }));
         if(active)setStatuses(prepared);
+        const contactIds=contacts.map(person=>person.id).filter(id=>id!==userId);
+        if(contactIds.length){
+          const {data:sharedRows,error:sharedError}=await client.from('user_statuses').select('*').in('owner_id',contactIds).gt('expires_at',now).order('created_at',{ascending:false});
+          if(sharedError)throw sharedError;
+          const ownerNames=new Map(contacts.map(person=>[person.id,person.display_name]));
+          const preparedShared=await Promise.all(((sharedRows||[]) as StatusRow[]).map(async row=>{
+            if(!row.media_path)return {...row,signedUrl:null,ownerName:ownerNames.get(row.owner_id)||'VicPro contact'};
+            const remaining=Math.max(1,Math.min(86400,Math.floor((new Date(row.expires_at).getTime()-Date.now())/1000)));
+            const {data:signed,error:signedError}=await client.storage.from('status-media').createSignedUrl(row.media_path,remaining);
+            return {...row,signedUrl:signedError?null:signed?.signedUrl||null,ownerName:ownerNames.get(row.owner_id)||'VicPro contact'};
+          }));
+          if(active)setContactStatuses(preparedShared);
+        }else if(active)setContactStatuses([]);
       }catch(e){if(active)setError('Your active status updates could not be loaded. '+errorMessage(e));}
       finally{if(active)setStatusBusy(false);}
     };
     void loadStatuses();
     return()=>{active=false;};
-  },[client,userId]);
+  },[client,userId,contacts]);
 
   const orderedContacts=useMemo(()=>[...contacts].sort((a,b)=>a.display_name.localeCompare(b.display_name)),[contacts]);
   const toggleContact=(id:string)=>setSelectedContacts(current=>current.includes(id)?current.filter(item=>item!==id):[...current,id]);
@@ -214,6 +229,14 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
       <div className="status-list">{statuses.map(status=><article className="status-item" key={status.id}>
         <div className="status-item-content">{status.status_type==='image'&&status.signedUrl&&<img src={status.signedUrl} alt="Status photo"/>}{status.status_type==='video'&&status.signedUrl&&<video controls preload="metadata" aria-label="Status video"><source src={status.signedUrl} type={status.media_mime_type||undefined}/></video>}{status.text_content&&<p>{status.text_content}</p>}<small>Expires {new Date(status.expires_at).toLocaleString()} · {status.audience_mode==='all'?'All saved contacts':'Selected contacts'}</small></div>
         <button type="button" className="secondary-action danger-action" disabled={statusBusy} onClick={()=>void deleteStatus(status)}>Delete status</button>
+      </article>)}</div>
+    </section>
+    <section className="profile-card contact-status-card" aria-labelledby="contact-status-title">
+      <h4 id="contact-status-title">Updates from saved contacts</h4>
+      <p className="muted">These are the active updates your saved contacts have chosen to share with you. Each update expires separately.</p>
+      {!contactStatuses.length&&<p className="muted">There are no active updates shared with you right now.</p>}
+      <div className="status-list">{contactStatuses.map(status=><article className="status-item" key={'contact-status-'+status.id}>
+        <div className="status-item-content"><b>{status.ownerName}</b>{status.status_type==='image'&&status.signedUrl&&<img src={status.signedUrl} alt={'Photo status shared by '+status.ownerName}/ >}{status.status_type==='video'&&status.signedUrl&&<video controls preload="metadata" aria-label={'Video status shared by '+status.ownerName}><source src={status.signedUrl} type={status.media_mime_type||undefined}/></video>}{status.text_content&&<p>{status.text_content}</p>}<small>Expires {new Date(status.expires_at).toLocaleString()}</small></div>
       </article>)}</div>
     </section>
     <div className="settings-bottom-actions"><button type="button" className="secondary-action" onClick={onClose}>Close profile</button></div>
