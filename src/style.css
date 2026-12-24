@@ -768,3 +768,13 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
  .vicpro-owner-overview h2{font-size:16px}
  .auth-screen .auth-card{width:100%;padding:24px;margin-bottom:18px}
 }
+
+
+.home-support-link{margin:17px 2px 0;padding:12px 14px;border-top:1px solid #293a57;color:#9eafc8;font-size:11px;line-height:1.7}
+.home-support-link a,.account-support-link{color:#aebeff;text-decoration:underline;text-underline-offset:3px}
+.home-support-link a:focus-visible,.account-support-link:focus-visible{outline:3px solid #aab7ff;outline-offset:3px}
+.account-support-link{display:block;padding:10px 12px;border-bottom:1px solid #2c3a56;font-size:11px;color:#b7c7ff}
+.sign-in-identity-help{display:block;margin:-3px 0 8px;font-size:10px;line-height:1.5}
+:root[data-theme="light"] .home-support-link{border-color:#d5deeb;color:#52637d}
+:root[data-theme="light"] .home-support-link a,:root[data-theme="light"] .account-support-link{color:#244f91}
+:root[data-theme="light"] .account-support-link{border-color:#d5deeb}
