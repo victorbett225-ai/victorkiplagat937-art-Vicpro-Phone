@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState,type KeyboardEvent} from 'react';
 import {createClient, type SupabaseClient} from '@supabase/supabase-js';
 import ProfileSettings from './ProfileSettings';
 import MediaLibrary from './MediaLibrary';
@@ -1631,7 +1631,7 @@ function closeAssistantChat(){stopAssistantVoiceMode();assistantDictationCancell
 function closeAssistantMenu(){setTab('home');setActive(null);setInboxView('all');setAnnouncement('VicPro AI Assistant menu closed. Home screen.');window.setTimeout(()=>document.getElementById('home-navigation')?.focus(),80);}
 function closeAssistantSettings(){setTab('assistant');setAnnouncement('VicPro AI Assistant settings closed. Back to chat.');window.setTimeout(()=>assistantInputRef.current?.focus(),80);}
 function closeChatSettings(){closePanel();setAnnouncement('Chat settings closed.');}
-function handleChatListKeyDown(event:React.KeyboardEvent<HTMLButtonElement>,chat:Chat,control:'open'|'status'){
+function handleChatListKeyDown(event:KeyboardEvent<HTMLButtonElement>,chat:Chat,control:'open'|'status'){
  if(event.key==='ArrowRight'&&control==='open'&&!chat.is_group){event.preventDefault();document.getElementById('chat-status-'+chat.id)?.focus();return;}
  if(event.key==='ArrowLeft'&&control==='status'){event.preventDefault();document.getElementById('chat-open-'+chat.id)?.focus();return;}
  if(event.key==='ArrowDown'||event.key==='ArrowUp'){
