@@ -562,3 +562,30 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
 .assistant-voice-actions{display:flex;flex-wrap:wrap;gap:8px}
 .assistant-voice-help{max-width:720px;line-height:1.65}
 @media(max-width:900px){.assistant-voice-controls{width:100%;min-width:0}.assistant-voice-actions{width:100%}.assistant-voice-actions button{white-space:normal}}
+
+/* Conversation navigation, favorites, and accessible settings controls. */
+.account-menu{max-height:min(72vh,620px);overflow-y:auto;overscroll-behavior:contain}
+.account-submenu{display:block}
+.account-submenu>summary{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:10px;border-radius:8px;background:transparent;color:#e4ebfb;text-align:left;font-size:12px;font-weight:600;cursor:pointer;list-style:none}
+.account-submenu>summary::-webkit-details-marker{display:none}
+.account-submenu>summary::after{content:"›";margin-left:auto;color:#aebcff;font-size:18px;line-height:1;transition:transform .15s ease}
+.account-submenu[open]>summary::after{transform:rotate(90deg)}
+.account-submenu>summary:hover,.account-submenu>summary:focus-visible{background:#293b61;outline:2px solid #9eafff;outline-offset:-2px}
+.account-submenu>summary svg{width:17px;flex-shrink:0;color:#aebcff}
+.account-submenu-items{display:flex;flex-direction:column;gap:4px;padding:4px 4px 8px 18px}
+.account-submenu-items button{min-height:38px;padding:8px 10px;font-size:11px}
+.account-submenu-items button svg{width:15px}
+.account-menu button:focus-visible,.account-submenu>summary:focus-visible{outline:3px solid #dbe3ff;outline-offset:2px}
+.password-visibility{display:flex;align-items:center;gap:9px;width:max-content;max-width:100%;margin:0 0 10px;color:#b9c6df;font-size:11px;font-weight:600;cursor:pointer}
+.auth-card .password-visibility input{width:18px;height:18px;min-width:18px;margin:0;padding:0;accent-color:#8295ff}
+.settings-bottom-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:22px;padding-top:16px;border-top:1px solid #2c3d5d}
+.settings-bottom-actions button{min-height:42px}
+.chat-settings-panel{width:min(920px,100%);margin:0 auto}
+.chat-settings-panel .settings-note{margin:18px 0;padding:16px;border:1px solid #394c6c;border-radius:10px;background:#0c1529}
+.chat-settings-panel .settings-note h4{margin:0 0 8px;color:#eef2ff;font-size:14px}
+.chat-settings-panel .settings-note p{margin:0;color:#aab8d2;font-size:12px;line-height:1.65}
+.inbox-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.home-action-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:820px){.inbox-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.home-action-grid{grid-template-columns:1fr}.settings-bottom-actions{align-items:stretch;flex-direction:column}.settings-bottom-actions button{width:100%}}
+
