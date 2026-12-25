@@ -14,6 +14,7 @@ interface Window {
     platform: string;
     version: string;
     openExternalAuth?: (url: string) => Promise<boolean>;
+    openPhoneDialer?: (phone: string) => Promise<boolean>;
     showMainWindow?: () => void;
     showSystemNotification?: (title: string, body: string) => Promise<boolean>;
     onAuthCallback?: (callback: (url: string) => void) => () => void;
