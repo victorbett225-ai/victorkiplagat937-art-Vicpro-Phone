@@ -302,6 +302,32 @@ if (!hasSingleInstanceLock) {
 
 
   app.whenReady().then(() => {
+    // Only the VicPro renderer may request microphone, camera or screen-capture access.
+    // Windows still shows its own first-use microphone privacy prompt.
+    const isTrustedVicProPage = (value: string) =>
+      value.startsWith('file://') || value.startsWith('http://127.0.0.1:5173');
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+      const requestingUrl = details?.requestingUrl || webContents.getURL();
+      const trusted = isTrustedVicProPage(requestingUrl);
+      if (permission === 'media') {
+        const requestedMedia = details?.mediaTypes || [];
+        callback(trusted && requestedMedia.some(type => type === 'audio' || type === 'video'));
+        return;
+      }
+      if (permission === 'display-capture') {
+        callback(trusted);
+        return;
+      }
+      callback(false);
+    });
+    session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+      const requestingUrl = details?.requestingUrl || webContents?.getURL() || requestingOrigin || '';
+      if (permission === 'media' || permission === 'display-capture') {
+        return isTrustedVicProPage(requestingUrl);
+      }
+      return false;
+    });
+
     void session.fromPartition('persist:vicpro-phone-test-account').clearStorageData().catch(error => writeStartupLog('Could not clear retired temporary test-account storage', error));
     app.setAppUserModelId('com.vicpro.phone');
     if (process.platform === 'win32' && app.isPackaged) {
