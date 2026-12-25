@@ -294,7 +294,7 @@ if (!hasSingleInstanceLock) {
     if (!mainWindow || event.sender.id !== mainWindow.webContents.id) {
       throw new Error('Only the main VicPro Phone window may open the phone dialler.');
     }
-    if (typeof rawPhone !== 'string' || !/^\\+[1-9]\\d{7,14}$/.test(rawPhone)) {
+    if (typeof rawPhone !== 'string' || !/^[+][1-9][0-9]{7,14}$/.test(rawPhone)) {
       throw new Error('Enter a valid international phone number before calling.');
     }
     await shell.openExternal('tel:' + rawPhone);
