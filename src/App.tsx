@@ -403,7 +403,7 @@ useEffect(()=>{
  const userId=session?.user?.id as string|undefined;
  if(!userId||assistantPreferencesLoadedFor!==userId)return;
  try{localStorage.setItem('vicpro-assistant-preferences:'+userId,JSON.stringify({version:2,voices:selectedAssistantVoices,voiceLanguage:assistantVoiceLanguageFilter,autoRead:assistantAutoRead,autoSendDictation:assistantAutoSendDictation,hideLiveTranscription:assistantHideLiveTranscription,webAccess:assistantAutoWebSearch,cloudDictation:assistantCloudDictationEnabled}));}catch{}
-},[session?.user?.id,assistantPreferencesLoadedFor,selectedAssistantVoices,assistantVoiceLanguageFilter,assistantAutoRead,assistantAutoWebSearch]);
+},[session?.user?.id,assistantPreferencesLoadedFor,selectedAssistantVoices,assistantVoiceLanguageFilter,assistantAutoRead,assistantAutoSendDictation,assistantHideLiveTranscription,assistantAutoWebSearch,assistantCloudDictationEnabled]);
 useEffect(()=>{if(tab!=='assistant-settings')return;void refreshAssistantVoices();},[tab]);
  useEffect(()=>{
   const stream=assistantScreenStreamRef.current;const video=assistantScreenVideoRef.current;
