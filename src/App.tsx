@@ -2505,6 +2505,7 @@ return <div className="app-shell"><a className="skip-link" href="#main-content">
   <div><dt>Last seen</dt><dd>{peerOnline===true?'Active now':contactInfoData?.last_seen_at?formatContactLastSeen(contactInfoData.last_seen_at):'Hidden or unavailable under this person’s privacy settings'}</dd></div>
  </dl>
  <div className="contact-info-actions" role="group" aria-label="Contact actions">
+  {contactInfoData?.phone&&<button type="button" className="primary" aria-label={'Call '+(contactInfoData.display_name||contactInfoTarget.title)+' on their phone number'} onClick={()=>callContactPhone(String(contactInfoData.phone),contactInfoData.display_name||contactInfoTarget.title)}>Call phone</button>}
   <button type="button" className="secondary-action" onClick={()=>{setContactInfoTarget(null);openPanel('chat-settings');}}><Settings aria-hidden="true"/> Chat settings and disappearing messages</button>
   <button type="button" className="secondary-action" aria-pressed={favoriteChatIds.includes(contactInfoTarget.id)} onClick={()=>toggleFavoriteChat(contactInfoTarget)}>{favoriteChatIds.includes(contactInfoTarget.id)?'Remove from favorites':'Add to favorites'}</button>
   <button type="button" className="secondary-action" aria-pressed={!!notificationMutes[contactInfoTarget.id]} onClick={()=>void toggleConversationNotifications(contactInfoTarget)}>{notificationMutes[contactInfoTarget.id]?'Unmute notifications':'Mute notifications'}</button>
