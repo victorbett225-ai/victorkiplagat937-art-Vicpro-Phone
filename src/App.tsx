@@ -411,7 +411,7 @@ useEffect(()=>{if(tab!=='assistant-settings')return;void refreshAssistantVoices(
   if(describerCameraActive&&stream&&video){video.srcObject=stream;void video.play().catch(()=>setDescriberStatus('Camera is active, but its preview could not play. Try stopping and starting the camera again.'));}
  },[describerCameraActive]);
  useEffect(()=>{if(tab!=='assistant'&&describerCameraStreamRef.current)stopDescriberCamera(false);},[tab]);
- useEffect(()=>()=>{stopAssistantScreenShare(false);stopDescriberCamera(false);clearPiperAudio();},[]);
+ useEffect(()=>()=>{stopAssistantScreenShare(false);stopDescriberCamera(false);clearAssistantOnlineAudio();},[]);
  useEffect(()=>{
   if(!('speechSynthesis' in window))return;
   const synthesis=window.speechSynthesis;
@@ -2227,28 +2227,39 @@ async function copyAssistantResponse(text:string){
   setAnnouncement('AI response copied to the clipboard.');
  }catch{setAnnouncement('The response could not be copied. Check clipboard permission and try again.');}
 }
-async function downloadAssistantMessage(item:AssistantMessage,index:number){
+async async function downloadAssistantMessage(item:AssistantMessage,index:number){
  if(item.audioRequested){
   const detectedLanguage=detectAssistantSpeechLanguage(item.content,language);
   const selectedId=selectedAssistantVoices[detectedLanguage]||selectedAssistantVoices[assistantVoiceLanguageFilter]||'';
-  if(!selectedId.startsWith('piper:')){
-   setAnnouncement('To create this spoken audio file, open VicPro AI Assistant settings, choose a voice from the online catalogue, download it and select it for the language of the text.');
+  if(!selectedId.startsWith('edge:')){
+   setAnnouncement('To create a spoken audio file, open VicPro AI Assistant settings, refresh the online voice catalogue and select an online neural voice for the language of the text.');
    return;
   }
-  const voiceId=selectedId.slice(6);setPiperVoiceBusy(true);setPiperVoiceStatus('Preparing the spoken audio file with your selected voice…');
+  const voiceId=selectedId.slice(5);setAnnouncement('Preparing your spoken audio file with the selected online voice.');
   try{
-   const tts=await getPiperTts();const installed=await tts.stored();
-   if(!Array.isArray(installed)||!installed.includes(voiceId)){setAnnouncement('Download the selected voice pack before creating the audio file.');return;}
    const sourceText=item.artifact?.content||item.content;
-   const wav=await tts.predict({text:sourceText,voiceId});
-   const objectUrl=URL.createObjectURL(wav);const link=document.createElement('a');
+   const segments:string[]=[];let cursor=0;
+   while(cursor<sourceText.length){
+    let end=Math.min(cursor+2800,sourceText.length);
+    if(end<sourceText.length){const boundary=sourceText.lastIndexOf(' ',end);if(boundary>cursor+1500)end=boundary;}
+    const segment=sourceText.slice(cursor,end).trim();if(segment)segments.push(segment);
+    cursor=end;while(cursor<sourceText.length&&/\\s/.test(sourceText[cursor]))cursor++;
+   }
+   const audioParts:Blob[]=[];
+   for(let part=0;part<segments.length;part++){
+    const response=await requestAssistantOnlineVoice('synthesize',{text:segments[part],voice:voiceId});
+    audioParts.push(await response.blob());
+    setAnnouncement('Generating spoken audio. Part '+(part+1)+' of '+segments.length+' is ready.');
+   }
+   const mp3=new Blob(audioParts,{type:'audio/mpeg'});
+   if(!mp3.size)throw new Error('The online voice service returned no audio.');
+   const objectUrl=URL.createObjectURL(mp3);const link=document.createElement('a');
    const chat=assistantChatsRef.current.find(entry=>entry.id===activeAssistantChatId);
    const base=(chat?.title||'vicpro-ai-audio').normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-|-$/g,'').slice(0,48)||'vicpro-ai-audio';
-   link.href=objectUrl;link.download=base+'-audio-'+(index+1)+'.wav';document.body.appendChild(link);link.click();link.remove();
+   link.href=objectUrl;link.download=base+'-audio-'+(index+1)+'.mp3';document.body.appendChild(link);link.click();link.remove();
    window.setTimeout(()=>URL.revokeObjectURL(objectUrl),2000);
-   setAnnouncement('Your spoken audio file has been generated. The WAV download has started.');
-  }catch(error:any){setAnnouncement('The spoken audio file could not be generated. '+(error?.message||'Try another downloaded voice.'));}
-  finally{setPiperVoiceBusy(false);}
+   setAnnouncement('Your spoken audio file has been generated. The MP3 download has started.');
+  }catch(error:any){setAnnouncement('The spoken audio file could not be generated. '+(error?.message||'Check your connection and try again.'));}
   return;
  }
  if(item.artifact){downloadAssistantArtifact(item.artifact,index);return;}
