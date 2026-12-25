@@ -290,6 +290,17 @@ if (!hasSingleInstanceLock) {
     return true;
   });
 
+  ipcMain.handle('vicpro:open-phone-dialer', async (event, rawPhone: unknown) => {
+    if (!mainWindow || event.sender.id !== mainWindow.webContents.id) {
+      throw new Error('Only the main VicPro Phone window may open the phone dialler.');
+    }
+    if (typeof rawPhone !== 'string' || !/^[+][1-9][0-9]{7,14}$/.test(rawPhone)) {
+      throw new Error('Enter a valid international phone number before calling.');
+    }
+    await shell.openExternal('tel:' + rawPhone);
+    return true;
+  });
+
   ipcMain.handle('vicpro:open-external-auth', async (_event, rawUrl: unknown) => {
     if (typeof rawUrl !== 'string') throw new Error('A valid sign-in address is required.');
     const authUrl = new URL(rawUrl);
