@@ -1963,7 +1963,7 @@ function callSavedPhoneNumber(phone:string){
  const normalized=String(phone||'').replace(/[^0-9+]/g,'');
  if(!/^\\+[1-9]\\d{7,14}$/.test(normalized)){setAnnouncement('This contact does not have a valid international phone number.');return;}
  setAnnouncement('Opening your device phone application to call this number. Your mobile or telephone provider may charge for the call.');
- window.location.assign('tel:'+normalized);
+ window.open('tel:'+normalized,'_blank','noopener');
 }
 function previewSelectedAssistantVoice(){
  const voiceId=selectedAssistantVoices[assistantVoiceLanguageFilter];const samples:Record<string,string>={en:'Hello! This is a preview of the voice you selected for VicPro Phone.',sw:'Habari! Hii ni sauti uliyochagua kwa VicPro Phone.',fr:'Bonjour ! Ceci est un aperçu de la voix que vous avez choisie.',es:'¡Hola! Esta es una muestra de la voz que has elegido.',de:'Hallo! Dies ist eine Vorschau der ausgewählten Stimme.',nl:'Hallo! Dit is een voorbeeld van de stem die je hebt gekozen.',fi:'Hei! Tämä on esikatselu valitsemastasi äänestä.'};
