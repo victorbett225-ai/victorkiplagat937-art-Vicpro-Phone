@@ -388,7 +388,8 @@ export default function App(){
   }catch{}
  }
  for(const legacyKey of ['vicpro-assistant-voices-by-language','vicpro-assistant-voice-language','vicpro-assistant-auto-read','vicpro-assistant-web-access'])localStorage.removeItem(legacyKey);
- const voices=preferences?.voices&&typeof preferences.voices==='object'&&!Array.isArray(preferences.voices)?preferences.voices:{};
+ const storedVoices=preferences?.voices&&typeof preferences.voices==='object'&&!Array.isArray(preferences.voices)?preferences.voices:{};
+ const voices:Record<string,string>=Object.fromEntries(Object.entries(storedVoices).filter(([,value])=>typeof value==='string'&&!value.startsWith('piper:'))) as Record<string,string>;
  setSelectedAssistantVoices(voices);
  setAssistantVoiceLanguageFilter(typeof preferences?.voiceLanguage==='string'?preferences.voiceLanguage:'en');
  setAssistantAutoRead(preferences?.autoRead!==false);
@@ -1706,7 +1707,7 @@ function stopDescriberCamera(announce=true){
  if(announce){setDescriberStatus('Camera is off.');setAnnouncement('VicPro AI Assistant camera stopped.');}
 }
 async function requestAssistantOnlineVoice(action:string,payload:Record<string,any>={}):Promise<Response>{
- if(!session?.access_token||!key)throw new Error('Sign in to VicPro Phone before using online voices.');
+ if(!url||!session?.access_token||!key)throw new Error('Sign in to VicPro Phone before using online voices.');
  const response=await fetch(url+'/functions/v1/vicpro-online-voices',{
   method:'POST',
   headers:{Authorization:'Bearer '+session.access_token,apikey:key,'Content-Type':'application/json'},
@@ -1769,7 +1770,7 @@ function stopAssistantReadAloud(announce=false){
   }catch{assistantUtteranceRef.current=null;assistantReadingKeyRef.current=null;setAssistantReadingKey(null);setAssistantSpeechStatus('idle');setAnnouncement('The selected voice could not be started.');}
  }
 async function transcribeAssistantRecording(recording:Blob):Promise<string>{
- if(!session?.access_token||!key)throw new Error('Your VicPro sign-in must be active before cloud dictation can be used.');
+ if(!url||!session?.access_token||!key)throw new Error('Your VicPro sign-in must be active before cloud dictation can be used.');
  if(recording.size>25*1024*1024)throw new Error('The recording is larger than 25 MB. Please record a shorter message.');
  const type=recording.type.toLowerCase();
  const extension=type.includes('mp4')||type.includes('m4a')?'mp4':type.includes('ogg')?'ogg':type.includes('wav')?'wav':'webm';
@@ -1964,7 +1965,7 @@ function previewSelectedAssistantVoice(){
  readAssistantAnswer(samples[assistantVoiceLanguageFilter]||samples.en,'assistant-selected-voice-preview',selected);
 }
 function openAssistantMenu(){setAssistantEmojiPicker(false);setTab('assistant-menu');setActive(null);window.setTimeout(()=>assistantMenuButtonRefs.current[0]?.focus(),80);}
-function closeAssistantChat(){stopAssistantVoiceMode();stopAssistantScreenShare(false);cancelAssistantDictation();setAssistantEmojiPicker(false);stopAssistantReadAloud(false);setTab('assistant-menu');setAnnouncement('VicPro AI Assistant chat closed. Assistant menu.');window.setTimeout(()=>assistantMenuButtonRefs.current[0]?.focus(),80);}
+function closeAssistantChat(){stopAssistantVoiceMode();stopAssistantScreenShare(false);if(assistantRecognitionRef.current||assistantDictationRecorderRef.current)cancelAssistantDictation();setAssistantEmojiPicker(false);stopAssistantReadAloud(false);setTab('assistant-menu');setAnnouncement('VicPro AI Assistant chat closed. Assistant menu.');window.setTimeout(()=>assistantMenuButtonRefs.current[0]?.focus(),80);}
 function closeAssistantMenu(){setTab('home');setActive(null);setInboxView('all');setAnnouncement('VicPro AI Assistant menu closed. Home screen.');window.setTimeout(()=>document.getElementById('home-navigation')?.focus(),80);}
 function closeAssistantSettings(){setTab('assistant');setAnnouncement('VicPro AI Assistant settings closed. Back to chat.');window.setTimeout(()=>assistantInputRef.current?.focus(),80);}
 function closeChatSettings(){closePanel();setAnnouncement('Chat settings closed.');}
