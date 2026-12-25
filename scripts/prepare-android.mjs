@@ -29,4 +29,4 @@ if (additions.length) {
   manifest = manifest.replace(root[0], root[0] + '\n' + additions.join('\n'));
   await writeFile(manifestPath, manifest, 'utf8');
 }
-console.log('Android app permissions and optional camera feature are configured.');
+for (const required of ['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS']) {\n  if (!manifest.includes('android:name=\"' + required + '\"')) throw new Error('Required Android microphone permission is missing: ' + required);\n}\nconsole.log('Android microphone, audio settings, camera and network permissions are configured.');
