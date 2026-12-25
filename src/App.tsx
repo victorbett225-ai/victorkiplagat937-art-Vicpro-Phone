@@ -2228,7 +2228,7 @@ async function copyAssistantResponse(text:string){
   setAnnouncement('AI response copied to the clipboard.');
  }catch{setAnnouncement('The response could not be copied. Check clipboard permission and try again.');}
 }
-async async function downloadAssistantMessage(item:AssistantMessage,index:number){
+async function downloadAssistantMessage(item:AssistantMessage,index:number){
  if(item.audioRequested){
   const detectedLanguage=detectAssistantSpeechLanguage(item.content,language);
   const selectedId=selectedAssistantVoices[detectedLanguage]||selectedAssistantVoices[assistantVoiceLanguageFilter]||'';
