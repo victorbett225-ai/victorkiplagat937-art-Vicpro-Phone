@@ -310,8 +310,8 @@ if (!hasSingleInstanceLock) {
       const requestingUrl = details?.requestingUrl || webContents.getURL();
       const trusted = isTrustedVicProPage(requestingUrl);
       if (permission === 'media') {
-        const requestedMedia = details?.mediaTypes || [];
-        callback(trusted && requestedMedia.some(type => type === 'audio' || type === 'video'));
+        const requestedMedia = (details as unknown as { mediaTypes?: string[] } | undefined)?.mediaTypes || [];
+        callback(trusted && requestedMedia.some((type: string) => type === 'audio' || type === 'video'));
         return;
       }
       if (permission === 'display-capture') {
