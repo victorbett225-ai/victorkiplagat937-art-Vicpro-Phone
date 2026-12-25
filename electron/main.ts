@@ -66,7 +66,9 @@ function flushAuthCallbacks(win: BrowserWindow) {
 
 function configureExternalLinks(win: BrowserWindow) {
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https:')) void shell.openExternal(url);
+    if (url.startsWith('https:') || url.startsWith('tel:')) {
+      void shell.openExternal(url).catch((error) => writeStartupLog('Could not open external link: ' + url, error));
+    }
     return { action: 'deny' };
   });
 }
