@@ -48,6 +48,22 @@ Deno.serve(async (request: Request) => {
   if (!body || typeof body !== "object" || typeof body.action !== "string") return jsonResponse({ error: "Choose a VicPro management action." }, 400);
   const action = body.action as string;
 
+  // Safe, authenticated client configuration. No credentials or private account data are returned.
+  if (action === "public-config") {
+    const { data, error } = await adminClient.from("vicpro_platform_settings")
+      .select("maintenance_mode,maintenance_message,announcement_enabled,announcement_message,feature_flags,updated_at")
+      .eq("id", "global").single();
+    if (error || !data) return jsonResponse({ error: "VicPro service settings are temporarily unavailable." }, 503);
+    return jsonResponse({
+      maintenance_mode: data.maintenance_mode,
+      maintenance_message: data.maintenance_message,
+      announcement_enabled: data.announcement_enabled,
+      announcement_message: data.announcement_message,
+      feature_flags: data.feature_flags || {},
+      isSuperAdmin: OWNER_EMAILS.has(callerEmail) && Boolean(user.email_confirmed_at),
+    });
+  }
+
   // These public, authenticated actions never return private admin configuration.
   if (action === "public-plans") {
     const { data, error } = await adminClient.from("vicpro_subscription_plans")
@@ -109,11 +125,12 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "get-settings") {
-    const [{ data: settings, error: settingsError }, { data: plans, error: plansError }] = await Promise.all([
+    const [{ data: settings, error: settingsError }, { data: plans, error: plansError }, { data: platform, error: platformError }] = await Promise.all([
       adminClient.from("vicpro_ai_access_settings").select("*").eq("id", "global").single(),
       adminClient.from("vicpro_subscription_plans").select("*").order("sort_order"),
+      adminClient.from("vicpro_platform_settings").select("*").eq("id", "global").single(),
     ]);
-    if (settingsError || plansError) return jsonResponse({ error: "VicPro could not load the management settings. Apply the VicPro subscription database migration first." }, 503);
+    if (settingsError || plansError || platformError) return jsonResponse({ error: "VicPro could not load the management settings. Apply the VicPro platform and subscription database migrations first." }, 503);
     const mpesaReady = LIVE_PAYMENT_RELEASED && Deno.env.get("MPESA_STK_ENABLED") === "true"
       && Boolean(Deno.env.get("DARAJA_CONSUMER_KEY"))
       && Boolean(Deno.env.get("DARAJA_CONSUMER_SECRET"))
@@ -126,7 +143,7 @@ Deno.serve(async (request: Request) => {
       && Boolean(Deno.env.get("AFRICASTALKING_USERNAME"))
       && (Deno.env.get("VICPRO_OTP_SECRET") || "").length >= 32;
     return jsonResponse({
-      isSuperAdmin: true, role: "super_admin", settings, plans: plans || [], owners: ownerStatuses,
+      isSuperAdmin: true, role: "super_admin", settings, plans: plans || [], platform, owners: ownerStatuses,
       integrations: {
         mpesa: { ready: mpesaReady, status: mpesaReady ? "configured" : "not_configured", live_prompts_enabled: mpesaReady },
         phone_verification: { ready: smsReady, status: smsReady ? "configured" : "not_configured" },
@@ -153,6 +170,40 @@ Deno.serve(async (request: Request) => {
       details: { limits_enabled: limitsEnabled, free_assistant_daily_limit: assistantLimit, free_describer_daily_limit: describerLimit },
     });
     return jsonResponse({ saved: true, settings: data });
+  }
+
+  if (action === "save-platform-settings") {
+    const supplied = body.feature_flags && typeof body.feature_flags === "object" ? body.feature_flags : {};
+    const featureFlags = {
+      ai_assistant: supplied.ai_assistant !== false,
+      ai_describer: supplied.ai_describer !== false,
+      voice_calls: supplied.voice_calls !== false,
+      video_calls: supplied.video_calls !== false,
+      attachments: supplied.attachments !== false,
+      groups: supplied.groups !== false,
+      web_search: supplied.web_search !== false,
+      phone_verification: supplied.phone_verification === true,
+    };
+    const maintenanceMessage = (typeof body.maintenance_message === "string" ? body.maintenance_message : "").trim().slice(0,1000)
+      || "VicPro Phone is temporarily undergoing maintenance. Please try again shortly.";
+    const announcementMessage = (typeof body.announcement_message === "string" ? body.announcement_message : "").trim().slice(0,1000);
+    const maintenanceMode = body.maintenance_mode === true;
+    const announcementEnabled = body.announcement_enabled === true && announcementMessage.length > 0;
+    const { data, error } = await adminClient.from("vicpro_platform_settings").update({
+      maintenance_mode: maintenanceMode,
+      maintenance_message: maintenanceMessage,
+      announcement_enabled: announcementEnabled,
+      announcement_message: announcementMessage,
+      feature_flags: featureFlags,
+      updated_at: new Date().toISOString(),
+      updated_by: user.id,
+    }).eq("id","global").select("*").single();
+    if (error) return jsonResponse({ error: "VicPro could not save the platform settings." }, 503);
+    await adminClient.from("vicpro_admin_audit_log").insert({
+      admin_user_id: user.id, action: "save_platform_settings",
+      details: { maintenance_mode: maintenanceMode, announcement_enabled: announcementEnabled, feature_flags: featureFlags },
+    });
+    return jsonResponse({ saved: true, platform: data });
   }
 
   if (action === "save-plan") {
