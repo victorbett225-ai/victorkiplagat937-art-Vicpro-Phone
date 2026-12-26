@@ -23,10 +23,10 @@ let googleVoiceCacheAt = 0;
 // Microsoft's live voice list remains on the legacy HTTP endpoint. Speech
 // synthesis now uses the api.msedgeservices.com WebSocket endpoint.
 const EDGE_TTS_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-const EDGE_TTS_VERSION = "159.0.4402.78";
+const EDGE_TTS_VERSION = "143.0.3650.75";
 const EDGE_TTS_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-  "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0";
+  "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
 const EDGE_VOICE_LIST_URL =
   "https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/voices/list?trustedclienttoken=" +
   EDGE_TTS_TOKEN;
@@ -127,6 +127,11 @@ async function loadEdgeVoices() {
 }
 
 async function synthesizeMicrosoftSpeech(text: string, voiceId: string): Promise<Uint8Array> {
+  const WebSocketStreamCtor = (globalThis as any).WebSocketStream;
+  if (typeof WebSocketStreamCtor !== "function") {
+    throw new Error("The Supabase runtime does not have WebSocketStream enabled. The online speech connection cannot be started.");
+  }
+
   const secMsGec = await generateSecMsGec();
   const connectionId = randomHex(16).toLowerCase();
   const params = new URLSearchParams({
@@ -156,144 +161,136 @@ async function synthesizeMicrosoftSpeech(text: string, voiceId: string): Promise
     "Cookie": "muid=" + randomHex(16) + ";",
   };
 
-  // Deno's native WebSocket client supports custom handshake headers. Using
-  // the npm Node.js ws transport inside Supabase's Deno runtime caused the
-  // unsupported ClientRequest.options.createConnection timeout we observed.
-  const socket = new (WebSocket as any)(socketUrl, { headers: socketHeaders }) as WebSocket;
-  socket.binaryType = "arraybuffer";
-
-  return await new Promise<Uint8Array>((resolve, reject) => {
-    let settled = false;
-    let totalBytes = 0;
-    const chunks: Uint8Array[] = [];
-    const decoder = new TextDecoder();
-
-    const connectTimer = setTimeout(() => finish(new Error("Microsoft Edge TTS WebSocket connection timed out.")), 15000);
-    const synthesisTimer = setTimeout(() => finish(new Error("Microsoft Edge TTS did not finish generating audio within 60 seconds.")), 75000);
-
-    const finish = (error?: Error, bytes?: Uint8Array) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(connectTimer);
-      clearTimeout(synthesisTimer);
-      socket.onopen = null;
-      socket.onmessage = null;
-      socket.onerror = null;
-      socket.onclose = null;
-      try { socket.close(); } catch { /* socket may already be closed */ }
-      if (error) reject(error);
-      else resolve(bytes || new Uint8Array(0));
-    };
-
-    const appendAudio = (buffer: ArrayBuffer | Uint8Array) => {
-      const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-      if (bytes.length < 2) return;
-      const headerLength = (bytes[0] << 8) | bytes[1];
-      if (headerLength < 1 || headerLength + 2 > bytes.length) return;
-      const headerText = decoder.decode(bytes.subarray(2, headerLength + 2));
-      const path = headerText.match(/^Path:\s*([^\r\n]+)/im)?.[1]?.trim().toLowerCase();
-      const contentType = headerText.match(/^Content-Type:\s*([^\r\n]+)/im)?.[1]?.trim().toLowerCase();
-      if (path !== "audio" || (contentType && contentType !== "audio/mpeg")) return;
-      const payload = bytes.slice(headerLength + 2);
-      if (!payload.length) return;
-      totalBytes += payload.length;
-      if (totalBytes > 12 * 1024 * 1024) {
-        finish(new Error("The generated voice audio exceeded the allowed size."));
-        return;
-      }
-      chunks.push(payload);
-    };
-
-    const handleTextMessage = (message: string) => {
-      const separator = message.indexOf("\r\n\r\n");
-      const headerText = separator >= 0 ? message.slice(0, separator) : message;
-      const headers = new Map<string, string>();
-      for (const line of headerText.split("\r\n")) {
-        const colon = line.indexOf(":");
-        if (colon > 0) headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
-      }
-      const path = (headers.get("path") || "").toLowerCase();
-      if (path === "turn.end") {
-        if (!totalBytes) {
-          finish(new Error("Microsoft Edge TTS finished without returning audio data."));
-          return;
-        }
-        const audio = new Uint8Array(totalBytes);
-        let offset = 0;
-        for (const chunk of chunks) {
-          audio.set(chunk, offset);
-          offset += chunk.length;
-        }
-        finish(undefined, audio);
-      } else if (path === "response") {
-        const status = headers.get("status");
-        if (status && status !== "200") finish(new Error("Microsoft Edge TTS returned status " + status + "."));
-      }
-    };
-
-    socket.onopen = () => {
-      clearTimeout(connectTimer);
-      try {
-        const config = {
-          context: {
-            synthesis: {
-              audio: {
-                metadataoptions: {
-                  sentenceBoundaryEnabled: "false",
-                  wordBoundaryEnabled: "false",
-                },
-                outputFormat: EDGE_OUTPUT_FORMAT,
-              },
-            },
-          },
-        };
-        socket.send(
-          "X-Timestamp:" + timestamp +
-          "\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n" +
-          JSON.stringify(config) + "\r\n"
-        );
-        const ssml =
-          '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="' +
-          locale + '"><voice name="' + voiceId +
-          '"><prosody pitch="+0Hz" rate="+0%" volume="+0%">' +
-          safeText +
-          "</prosody></voice></speak>";
-        socket.send(
-          "X-RequestId:" + requestId +
-          "\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n" +
-          ssml
-        );
-      } catch (error) {
-        finish(new Error("Could not send the Microsoft speech request: " + String((error as any)?.message || error)));
-      }
-    };
-
-    socket.onmessage = (event) => {
-      const data = event.data;
-      if (typeof data === "string") {
-        handleTextMessage(data);
-      } else if (data instanceof ArrayBuffer) {
-        appendAudio(data);
-      } else if (data instanceof Uint8Array) {
-        appendAudio(data);
-      } else if (typeof Blob !== "undefined" && data instanceof Blob) {
-        data.arrayBuffer().then(appendAudio).catch((error) => finish(new Error("Could not read Microsoft speech audio: " + String(error))));
-      }
-    };
-
-    socket.onerror = (event: any) => {
-      const message = event?.message || event?.error?.message || "WebSocket handshake or network error.";
-      finish(new Error("Microsoft Edge TTS connection failed: " + message));
-    };
-
-    socket.onclose = (event: any) => {
-      if (!settled) {
-        finish(new Error("Microsoft Edge TTS WebSocket closed before audio completed (code " + String(event?.code || 0) + ")."));
-      }
-    };
+  const abortController = new AbortController();
+  const socket = new WebSocketStreamCtor(socketUrl, {
+    headers: socketHeaders,
+    signal: abortController.signal,
   });
-}
 
+  let connection: any;
+  let connectTimer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    connection = await Promise.race([
+      socket.opened,
+      new Promise((_, reject) => {
+        connectTimer = setTimeout(() => {
+          abortController.abort();
+          reject(new Error("Microsoft Edge TTS connection timed out after 15 seconds."));
+        }, 15000);
+      }),
+    ]);
+  } finally {
+    if (connectTimer) clearTimeout(connectTimer);
+  }
+
+  const reader = connection.readable.getReader();
+  const writer = connection.writable.getWriter();
+  let synthesisTimer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  let totalBytes = 0;
+  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+
+  const appendAudio = (buffer: Uint8Array) => {
+    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    if (bytes.length < 2) return;
+    const headerLength = (bytes[0] << 8) | bytes[1];
+    if (headerLength < 1 || headerLength + 2 > bytes.length) return;
+    const headerText = decoder.decode(bytes.subarray(2, headerLength + 2));
+    const path = headerText.match(/^Path:\s*([^\r\n]+)/im)?.[1]?.trim().toLowerCase();
+    const contentType = headerText.match(/^Content-Type:\s*([^\r\n]+)/im)?.[1]?.trim().toLowerCase();
+    if (path !== "audio" || (contentType && contentType !== "audio/mpeg")) return;
+    const payload = bytes.slice(headerLength + 2);
+    if (!payload.length) return;
+    totalBytes += payload.length;
+    if (totalBytes > 12 * 1024 * 1024) throw new Error("The generated voice audio exceeded the allowed size.");
+    chunks.push(payload);
+  };
+
+  const handleTextMessage = (message: string): boolean => {
+    const separator = message.indexOf("\r\n\r\n");
+    const headerText = separator >= 0 ? message.slice(0, separator) : message;
+    const headers = new Map<string, string>();
+    for (const line of headerText.split("\r\n")) {
+      const colon = line.indexOf(":");
+      if (colon > 0) headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
+    }
+    const path = (headers.get("path") || "").toLowerCase();
+    if (path === "response") {
+      const status = headers.get("status");
+      if (status && status !== "200") throw new Error("Microsoft Edge TTS returned status " + status + ".");
+    }
+    return path === "turn.end";
+  };
+
+  try {
+    const config = {
+      context: {
+        synthesis: {
+          audio: {
+            metadataoptions: {
+              sentenceBoundaryEnabled: "false",
+              wordBoundaryEnabled: "false",
+            },
+            outputFormat: EDGE_OUTPUT_FORMAT,
+          },
+        },
+      },
+    };
+    await writer.write(
+      "X-Timestamp:" + timestamp +
+      "\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n" +
+      JSON.stringify(config) + "\r\n"
+    );
+
+    const ssml =
+      '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="' +
+      locale + '"><voice name="' + voiceId +
+      '"><prosody pitch="+0Hz" rate="+0%" volume="+0%">' +
+      safeText +
+      "</prosody></voice></speak>";
+    await writer.write(
+      "X-RequestId:" + requestId +
+      "\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n" +
+      ssml
+    );
+
+    synthesisTimer = setTimeout(() => {
+      timedOut = true;
+      try { socket.close({ code: 4000, reason: "Speech synthesis timeout" }); } catch { /* already closed */ }
+    }, 75000);
+
+    let turnEnded = false;
+    while (!turnEnded) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (typeof value === "string") {
+        turnEnded = handleTextMessage(value);
+      } else if (value instanceof Uint8Array) {
+        appendAudio(value);
+      } else if (value instanceof ArrayBuffer) {
+        appendAudio(new Uint8Array(value));
+      }
+    }
+
+    if (timedOut) throw new Error("Microsoft Edge TTS did not finish generating audio within 75 seconds.");
+    if (!turnEnded) throw new Error("Microsoft Edge TTS closed the connection before completing audio.");
+    if (!totalBytes) throw new Error("Microsoft Edge TTS finished without returning audio data.");
+
+    const audio = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      audio.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return audio;
+  } finally {
+    if (synthesisTimer) clearTimeout(synthesisTimer);
+    try { await reader.cancel(); } catch { /* stream may already be closed */ }
+    try { await writer.close(); } catch { /* stream may already be closed */ }
+    try { socket.close({ code: 1000, reason: "Speech request complete" }); } catch { /* already closed */ }
+  }
+}
 async function loadGoogleVoices(apiKey: string) {
   if (googleVoiceCache.length && Date.now() - googleVoiceCacheAt < 30 * 60 * 1000) return googleVoiceCache;
   const response = await fetch("https://texttospeech.googleapis.com/v1/voices?key=" + encodeURIComponent(apiKey));
