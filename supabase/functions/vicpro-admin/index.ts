@@ -8,6 +8,8 @@ const corsHeaders = {
   "Cache-Control": "no-store",
 };
 const OWNER_EMAILS = new Set(["victorbett225@gmail.com", "vicprophone@outlook.com"]);
+// Keep production payments unavailable until the owner explicitly approves the release.
+const LIVE_PAYMENT_RELEASED = false;
 const PLAN_DURATIONS: Record<string, number> = { day: 1, week: 7, month: 30, year: 365 };
 
 function jsonResponse(body: unknown, status = 200) {
@@ -110,7 +112,7 @@ Deno.serve(async (request: Request) => {
       adminClient.from("vicpro_subscription_plans").select("*").order("sort_order"),
     ]);
     if (settingsError || plansError) return jsonResponse({ error: "VicPro could not load the management settings. Apply the VicPro subscription database migration first." }, 503);
-    const mpesaReady = Deno.env.get("MPESA_STK_ENABLED") === "true"
+    const mpesaReady = LIVE_PAYMENT_RELEASED && Deno.env.get("MPESA_STK_ENABLED") === "true"
       && Boolean(Deno.env.get("DARAJA_CONSUMER_KEY"))
       && Boolean(Deno.env.get("DARAJA_CONSUMER_SECRET"))
       && Boolean(Deno.env.get("DARAJA_SHORTCODE"))
