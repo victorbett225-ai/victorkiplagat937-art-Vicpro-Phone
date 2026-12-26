@@ -160,6 +160,7 @@ async function synthesizeMicrosoftSpeech(text: string, voiceId: string): Promise
   // the npm Node.js ws transport inside Supabase's Deno runtime caused the
   // unsupported ClientRequest.options.createConnection timeout we observed.
   const socket = new (WebSocket as any)(socketUrl, { headers: socketHeaders }) as WebSocket;
+  socket.binaryType = "arraybuffer";
 
   return await new Promise<Uint8Array>((resolve, reject) => {
     let settled = false;
