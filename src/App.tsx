@@ -2114,26 +2114,72 @@ function navigateAssistantChat(direction:'previous'|'next'){
 }
 function toggleAssistantResponseFeedback(index:number,rating:'good'|'bad'){
  if(rating==='bad'){
-  setBadFeedbackIndex(index);setBadFeedbackReason('');setAnnouncement('Please explain why this AI response was bad before submitting your feedback.');return;
+  setBadFeedbackIndex(index);setBadFeedbackReason('');setBadFeedbackSuggestion('');
+  setAnnouncement('Please explain why this AI response was bad and add any suggestions for improvement before submitting.');return;
  }
  if(assistantFeedback[String(index)]===rating){const next={...assistantFeedback};delete next[String(index)];setAssistantFeedback(next);if(session?.user?.id&&activeAssistantChatId){try{localStorage.setItem('vicpro-assistant-feedback:'+session.user.id+':'+activeAssistantChatId,JSON.stringify(next));}catch{}}setAnnouncement('Response feedback removed.');return;}
  void saveAssistantFeedback(index,'good');
 }
-async function saveAssistantFeedback(index:number,rating:'good'|'bad',reason=''):Promise<boolean>{
+async function saveAssistantFeedback(index:number,rating:'good'|'bad',reason='',suggestion=''):Promise<boolean>{
  if(!supabase){setAnnouncement('The feedback service is not connected.');return false;}
- const {data,error:invokeError}=await supabase.functions.invoke('vicpro-admin',{body:{action:'feedback',rating,reason}});
+ const {data,error:invokeError}=await supabase.functions.invoke('vicpro-admin',{body:{action:'feedback',rating,reason,suggestion}});
  if(invokeError||!data?.saved){let detail:any=null;try{detail=await (invokeError as any)?.context?.json?.();}catch{}setAnnouncement(detail?.error||'VicPro could not save your feedback. Please try again.');return false;}
- setAssistantResponseFeedback(index,rating);
+ if(rating==='bad'){
+  setAssistantResponseFeedback(index,'bad');
+  setAnnouncement(data.message||'Your feedback was sent anonymously to the VicPro AI Feedback inbox. Contact details were not included.');
+ }else setAssistantResponseFeedback(index,rating);
  return true;
 }
 async function submitBadAssistantFeedback(){
- const index=badFeedbackIndex,reason=badFeedbackReason.trim();
+ const index=badFeedbackIndex,reason=badFeedbackReason.trim(),suggestion=badFeedbackSuggestion.trim();
  if(index===null)return;
  if(reason.length<3){setAnnouncement('Please enter at least three characters explaining what was wrong.');return;}
  setFeedbackBusy(true);
- const saved=await saveAssistantFeedback(index,'bad',reason);
+ const saved=await saveAssistantFeedback(index,'bad',reason,suggestion);
  setFeedbackBusy(false);
- if(saved){setBadFeedbackIndex(null);setBadFeedbackReason('');}
+ if(saved){setBadFeedbackIndex(null);setBadFeedbackReason('');setBadFeedbackSuggestion('');}
+}
+async function loadAssistantFeedbackInbox(){
+ if(!supabase||!isSuperAdmin){setAssistantFeedbackInboxError('The anonymous AI feedback inbox is available only to approved VicPro owners.');return;}
+ setAssistantFeedbackInboxLoading(true);setAssistantFeedbackInboxError('');
+ const {data,error:invokeError}=await supabase.functions.invoke('vicpro-admin',{body:{action:'list-ai-feedbacks'}});
+ setAssistantFeedbackInboxLoading(false);
+ if(invokeError||!Array.isArray(data?.feedback)){
+  let detail:any=null;try{detail=await (invokeError as any)?.context?.json?.();}catch{}
+  setAssistantFeedbackInboxError(detail?.error||data?.error||'VicPro could not load anonymous AI feedback. Please try again.');
+  return;
+ }
+ setAssistantFeedbackInbox(data.feedback.map((item:any)=>({
+  id:String(item.id),reason:String(item.reason||''),suggestion:String(item.suggestion||''),
+  created_at:String(item.created_at),read_at:typeof item.read_at==='string'?item.read_at:null
+ })));
+ setAnnouncement('Loaded '+data.feedback.length+' anonymous AI feedback messages. Sender contact details are not available in this inbox.');
+}
+function openAssistantFeedbackInbox(){
+ if(!isSuperAdmin){setAnnouncement('AI Feedbacks is available only to approved VicPro owners.');return;}
+ setTab('assistant-feedback-inbox');
+ void loadAssistantFeedbackInbox();
+ window.setTimeout(()=>document.getElementById('assistant-feedback-inbox-title')?.focus(),80);
+}
+function closeAssistantFeedbackInbox(){
+ setTab('assistant-menu');setAnnouncement('AI Feedbacks closed. VicPro AI Assistant menu.');
+ window.setTimeout(()=>assistantMenuButtonRefs.current[3]?.focus(),80);
+}
+async function markAssistantFeedbackRead(feedbackId:string){
+ if(!supabase||!isSuperAdmin||!feedbackId||assistantFeedbackActionId)return;
+ setAssistantFeedbackActionId(feedbackId);
+ const {data,error:invokeError}=await supabase.functions.invoke('vicpro-admin',{body:{action:'mark-ai-feedback-read',feedback_id:feedbackId}});
+ setAssistantFeedbackActionId(null);
+ if(invokeError||!data?.saved){let detail:any=null;try{detail=await (invokeError as any)?.context?.json?.();}catch{}setAssistantFeedbackInboxError(detail?.error||data?.error||'This feedback could not be marked as read.');return;}
+ setAssistantFeedbackInbox(rows=>rows.map(row=>row.id===feedbackId?{...row,read_at:data.feedback?.read_at||new Date().toISOString()}:row));
+ setAnnouncement('AI feedback marked as read.');
+}
+function openVicProSupportEmail(){
+ const subject=encodeURIComponent('VicPro Phone — Support request');
+ const body=encodeURIComponent('Hello VicPro Support,\n\nI need help with VicPro Phone.\n\nPlease describe your question, complaint or suggestion here:\n\n');
+ const url='mailto:victorbett225@gmail.com?cc=vicprophone%40outlook.com&subject='+subject+'&body='+encodeURIComponent(body);
+ window.location.href=url;
+ setAnnouncement('Opening your email application to contact both VicPro support addresses. Review your message and press Send in your email application.');
 }
 async function assistantAttachmentToVisualImage(file:File):Promise<string>{
  const objectUrl=URL.createObjectURL(file);
