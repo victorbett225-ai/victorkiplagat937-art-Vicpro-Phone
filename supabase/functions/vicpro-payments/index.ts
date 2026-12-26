@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const corsHeaders = {
+// Deliberate release gate: no customer prompt can be sent until an explicitly approved release changes this to true.\nconst LIVE_PAYMENT_RELEASED = false;\n\nconst corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -40,7 +40,7 @@ function mpesaConfig() {
   };
 }
 function isConfigured(config: ReturnType<typeof mpesaConfig>) {
-  return config.enabled && Boolean(config.mode && config.consumerKey && config.consumerSecret && config.shortcode && config.passkey);
+  return LIVE_PAYMENT_RELEASED && config.enabled && Boolean(config.mode && config.consumerKey && config.consumerSecret && config.shortcode && config.passkey);
 }
 async function getAccessToken(config: ReturnType<typeof mpesaConfig>) {
   const basic = btoa(config.consumerKey + ":" + config.consumerSecret);
