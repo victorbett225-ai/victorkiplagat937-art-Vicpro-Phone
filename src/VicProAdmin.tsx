@@ -180,7 +180,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
         <article className="vicpro-integration-card">
           <div className="vicpro-integration-title"><Smartphone aria-hidden="true" /><div><b>Optional phone-number verification</b><small>Verify that a phone number belongs to the account holder.</small></div><span className={integrations?.phone_verification.ready ? "status-ready" : "status-pending"}>{integrations?.phone_verification.ready ? "Configured" : "Not activated"}</span></div>
           <p>Email-first signup remains unchanged. Phone verification is optional and will not block account creation. SMS verification will only send when the selected provider is configured and enabled.</p>
-          <div className="vicpro-admin-note"><b>Provider configuration is pending</b><span>Africa's Talking is the proposed Kenyan SMS provider. Its API credentials and account balance/charges must be confirmed before sending real verification messages.</span></div>
+          <div className="vicpro-admin-note"><b>Provider configuration is pending</b><span>Africa's Talking is the proposed Kenyan SMS provider. After the owner approves activation, the secure Supabase Function Secrets will require AFRICASTALKING_API_KEY, AFRICASTALKING_USERNAME, optional AFRICASTALKING_SENDER_ID, AFRICASTALKING_MODE, VICPRO_OTP_SECRET and VICPRO_PHONE_OTP_ENABLED. The verification release gate is currently off, so no SMS is sent. Confirm the sender ID, account balance and per-message charges before enabling it.</span></div>
         </article>
       </div>}
 
