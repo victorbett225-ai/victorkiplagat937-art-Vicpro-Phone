@@ -2177,7 +2177,7 @@ async function markAssistantFeedbackRead(feedbackId:string){
 }
 function openVicProSupportEmail(){
  const subject=encodeURIComponent('VicPro Phone — Support request');
- const body=encodeURIComponent('Hello VicPro Support,\n\nI need help with VicPro Phone.\n\nPlease describe your question, complaint or suggestion here:\n\n');
+ const body='Hello VicPro Support,\n\nI need help with VicPro Phone.\n\nPlease describe your question, complaint or suggestion here:\n\n';
  const url='mailto:victorbett225@gmail.com?cc=vicprophone%40outlook.com&subject='+subject+'&body='+encodeURIComponent(body);
  window.location.href=url;
  setAnnouncement('Opening your email application to contact both VicPro support addresses. Review your message and press Send in your email application.');
