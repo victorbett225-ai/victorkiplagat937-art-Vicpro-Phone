@@ -28,6 +28,14 @@ function asInteger(value: unknown, fallback: number, minimum = 0, maximum = 1000
   return Math.max(minimum, Math.min(maximum, parsed));
 }
 
+function stripFeedbackContactDetails(value: unknown, maxLength = 2000): string {
+  return String(value || "")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email address removed]")
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, "[phone number removed]")
+    .trim()
+    .slice(0, maxLength);
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
@@ -102,11 +110,25 @@ Deno.serve(async (request: Request) => {
   }
   if (action === "feedback") {
     const rating = body.rating === "good" ? "good" : body.rating === "bad" ? "bad" : "";
-    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 2000) : "";
+    const reason = stripFeedbackContactDetails(body.reason, 2000);
+    const suggestion = stripFeedbackContactDetails(body.suggestion, 2000);
     if (!rating) return jsonResponse({ error: "Choose Good or Bad feedback." }, 400);
-    if (rating === "bad" && reason.length < 3) return jsonResponse({ error: "Please explain why the AI response was bad before submitting." }, 400);
+    if (rating === "bad") {
+      if (reason.length < 3) return jsonResponse({ error: "Please explain what was wrong with the AI response." }, 400);
+      // Anonymous inbox: deliberately do not store a user ID, name, email,
+      // phone number, VicPro ID, IP address, original prompt or AI transcript.
+      const { error } = await adminClient.from("vicpro_ai_feedback_inbox").insert({
+        reason,
+        suggestion,
+      });
+      if (error) {
+        console.error("VicPro anonymous AI feedback could not be saved", error.message);
+        return jsonResponse({ error: "VicPro could not save your AI feedback. Please try again." }, 503);
+      }
+      return jsonResponse({ saved: true, anonymous: true, message: "Your feedback was sent anonymously to the VicPro AI Feedback inbox. Contact details are not included." });
+    }
     const { error } = await adminClient.from("vicpro_ai_response_feedback").insert({
-      user_id: user.id, rating, reason: rating === "bad" ? reason : null,
+      user_id: user.id, rating, reason: null,
     });
     if (error) return jsonResponse({ error: "VicPro could not save your feedback. Please try again." }, 503);
     return jsonResponse({ saved: true, message: "Thank you. Your feedback has been recorded." });
@@ -154,6 +176,38 @@ Deno.serve(async (request: Request) => {
 
   if (action === "bootstrap" || action === "status") {
     return jsonResponse({ isSuperAdmin: true, role: callerAdminRole, adminRole: callerAdminRole, isPrimaryOwner, canManageBilling: isPrimaryOwner, owners: ownerStatuses });
+  }
+
+  if (action === "list-ai-feedbacks") {
+    const { data, error } = await adminClient.from("vicpro_ai_feedback_inbox")
+      .select("id,reason,suggestion,created_at,read_at")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) return jsonResponse({ error: "VicPro could not load the anonymous AI feedback inbox." }, 503);
+    // This response intentionally contains no sender identifiers or contact details.
+    return jsonResponse({
+      feedback: (data || []).map((item: any) => ({
+        id: item.id,
+        reason: item.reason,
+        suggestion: item.suggestion || "",
+        created_at: item.created_at,
+        read_at: item.read_at,
+      })),
+      returned: (data || []).length,
+    });
+  }
+
+  if (action === "mark-ai-feedback-read") {
+    const feedbackId = typeof body.feedback_id === "string" ? body.feedback_id : "";
+    if (!feedbackId || feedbackId.length > 64) return jsonResponse({ error: "Choose a feedback message to mark as read." }, 400);
+    const { data, error } = await adminClient.from("vicpro_ai_feedback_inbox")
+      .update({ read_at: new Date().toISOString() })
+      .eq("id", feedbackId)
+      .is("read_at", null)
+      .select("id,read_at")
+      .maybeSingle();
+    if (error) return jsonResponse({ error: "VicPro could not update this feedback status." }, 503);
+    return jsonResponse({ saved: true, feedback: data || null });
   }
 
   if (action === "get-settings") {
