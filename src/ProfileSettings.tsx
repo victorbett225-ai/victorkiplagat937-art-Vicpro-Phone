@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 type Contact={id:string;display_name:string;email?:string|null;phone?:string|null};
-type ProfileData={display_name?:string|null;about?:string|null;profile_visibility?:'public'|'contacts'|'private';avatar_url?:string|null};
+type ProfileData={display_name?:string|null;about?:string|null;phone?:string|null;profile_visibility?:'public'|'contacts'|'private';avatar_url?:string|null};
 type StatusRow={id:string;owner_id:string;status_type:'text'|'image'|'video';text_content:string|null;media_path:string|null;media_mime_type:string|null;created_at:string;expires_at:string;audience_mode:'all'|'selected';signedUrl?:string|null};
 type ContactStatusRow=StatusRow & {ownerName:string};
 type Props={
@@ -24,6 +24,14 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
   const [avatarUrl,setAvatarUrl]=useState<string|null>(null);
   const [avatarBusy,setAvatarBusy]=useState(false);
   const [saving,setSaving]=useState(false);
+  const [phoneDraft,setPhoneDraft]=useState(profile?.phone||'');
+  const [phoneAttemptId,setPhoneAttemptId]=useState('');
+  const [phoneCode,setPhoneCode]=useState('');
+  const [verifiedPhone,setVerifiedPhone]=useState<string|null>(null);
+  const [phoneStatusLoading,setPhoneStatusLoading]=useState(false);
+  const [phoneBusy,setPhoneBusy]=useState(false);
+  const [phoneNotice,setPhoneNotice]=useState('');
+  const [phoneError,setPhoneError]=useState('');
   const [statusText,setStatusText]=useState('');
   const [statusFile,setStatusFile]=useState<File|null>(null);
   const [expiryHours,setExpiryHours]=useState('24');
@@ -35,7 +43,18 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
   const [notice,setNotice]=useState('');
   const [error,setError]=useState('');
 
-  useEffect(()=>{setDisplayName(profile?.display_name||'');setAbout(profile?.about||'');setVisibility(profile?.profile_visibility||'contacts');},[profile?.display_name,profile?.about,profile?.profile_visibility]);
+  useEffect(()=>{setDisplayName(profile?.display_name||'');setAbout(profile?.about||'');setVisibility(profile?.profile_visibility||'contacts');setPhoneDraft(profile?.phone||'');},[profile?.display_name,profile?.about,profile?.profile_visibility,profile?.phone]);
+
+  useEffect(()=>{
+    let active=true;
+    setPhoneStatusLoading(true);
+    void client.functions.invoke('vicpro-phone-verification',{body:{action:'status'}}).then(({data,error:statusError})=>{
+      if(!active)return;
+      setVerifiedPhone(!statusError&&data?.verified===true?data.phone_number:null);
+      setPhoneStatusLoading(false);
+    }).catch(()=>{if(active)setPhoneStatusLoading(false);});
+    return()=>{active=false;};
+  },[client,userId]);
 
   useEffect(()=>{
     let active=true;
@@ -103,6 +122,45 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
       setNotice(field==='display_name'?'Your display name has been saved.':field==='about'?'Your About information has been saved.':'Your profile visibility has been updated.');
     }catch(e){setError('The profile change could not be saved. '+errorMessage(e));}
     finally{setSaving(false);}
+  }
+
+  async function startPhoneVerification(){
+    setPhoneBusy(true);setPhoneError('');setPhoneNotice('');
+    const {data,error:invokeError}=await client.functions.invoke('vicpro-phone-verification',{
+      body:{action:'start',phone_number:phoneDraft.trim()}
+    });
+    setPhoneBusy(false);
+    if(invokeError||data?.error){
+      let detail:any=null;
+      try{detail=await (invokeError as any)?.context?.json?.();}catch{}
+      setPhoneError(detail?.error||data?.error||invokeError?.message||'Phone verification could not start. No SMS was sent.');
+      return;
+    }
+    if(data?.already_verified){setVerifiedPhone(data.phone_number);setPhoneNotice('This phone number is already verified.');return;}
+    setPhoneAttemptId(data.attempt_id||'');
+    setPhoneCode('');
+    setPhoneNotice(data.message||'A six-digit code has been sent. Enter it here to verify your number.');
+  }
+
+  async function completePhoneVerification(){
+    if(!phoneAttemptId||!/^\d{6}$/.test(phoneCode.trim())){setPhoneError('Enter the six-digit code sent to your phone.');return;}
+    setPhoneBusy(true);setPhoneError('');setPhoneNotice('');
+    const {data,error:invokeError}=await client.functions.invoke('vicpro-phone-verification',{
+      body:{action:'verify',attempt_id:phoneAttemptId,code:phoneCode.trim()}
+    });
+    setPhoneBusy(false);
+    if(invokeError||data?.error){
+      let detail:any=null;
+      try{detail=await (invokeError as any)?.context?.json?.();}catch{}
+      setPhoneError(detail?.error||data?.error||invokeError?.message||'Phone verification could not be completed.');
+      return;
+    }
+    setVerifiedPhone(data.phone_number);
+    setPhoneDraft(data.phone_number);
+    setPhoneAttemptId('');
+    setPhoneCode('');
+    onProfileUpdated({phone:data.phone_number});
+    setPhoneNotice('Your phone number has been verified. Contacts can now find your VicPro account using this number.');
   }
 
   async function uploadAvatar(file?:File){
@@ -209,6 +267,12 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
       <div className="settings-row"><div><label htmlFor="profile-about">About</label><p className="muted">A short introduction people can read on your profile.</p></div><textarea id="profile-about" rows={3} maxLength={320} value={about} onChange={event=>setAbout(event.target.value)} placeholder="Write a little about yourself"/><button type="button" className="primary" disabled={saving||about.trim()===(profile?.about||'')} onClick={()=>void saveProfileField('about',about.trim())}>Save About</button></div>
       <div className="settings-row"><div><b>Email address</b><p className="muted">Your VicPro sign-in email.</p></div><span>{email||'Not available'}</span></div>
       <div className="settings-row"><div><b>VicPro ID</b><p className="muted">People can use this ID to find your account.</p></div><strong>{(profile as any)?.vicpro_id||'Available in your account'}</strong></div>
+      <div className="settings-row"><div><label htmlFor="profile-phone-number">Phone number (optional)</label><p className="muted">This is never required to create or use your VicPro account. A phone number is used for account discovery only after ownership is verified.</p></div><input id="profile-phone-number" type="tel" inputMode="tel" autoComplete="tel" placeholder="+254 7XX XXX XXX or international number" maxLength={20} value={phoneDraft} onChange={event=>{setPhoneDraft(event.target.value);setPhoneAttemptId('');setPhoneCode('');setPhoneError('');setPhoneNotice('');}}/><button type="button" className="primary" disabled={phoneBusy||phoneStatusLoading||phoneDraft.trim().length<9||verifiedPhone===phoneDraft.trim()} onClick={()=>void startPhoneVerification()}>{phoneBusy?'Please wait…':verifiedPhone===phoneDraft.trim()?'Verified':'Send verification code'}</button></div>
+      {verifiedPhone&&<p className="profile-message" role="status">Verified phone number: {verifiedPhone}</p>}
+      {phoneStatusLoading&&<p className="muted" role="status">Checking phone verification status…</p>}
+      {phoneError&&<p className="profile-message error" role="alert">{phoneError}</p>}
+      {phoneNotice&&<p className="profile-message" role="status" aria-live="polite">{phoneNotice}</p>}
+      {phoneAttemptId&&<div className="settings-row"><div><label htmlFor="profile-phone-code">Six-digit verification code</label><p className="muted">The code expires after 5 minutes. Do not share it with anyone.</p></div><input id="profile-phone-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneCode} onChange={event=>setPhoneCode(event.target.value.replace(/\D/g,'').slice(0,6))}/><button type="button" className="primary" disabled={phoneBusy||phoneCode.trim().length!==6} onClick={()=>void completePhoneVerification()}>{phoneBusy?'Verifying…':'Verify phone number'}</button></div>}
       <div className="settings-row"><div><label htmlFor="profile-visibility">Profile visibility</label><p className="muted">Choose who can view your profile picture and profile information.</p></div><select id="profile-visibility" value={visibility} onChange={event=>{const value=event.target.value as 'public'|'contacts'|'private';setVisibility(value);void saveProfileField('profile_visibility',value);}}><option value="public">Public</option><option value="contacts">Saved contacts</option><option value="private">Private</option></select></div>
     </section>
     <section className="profile-card" aria-labelledby="status-compose-title">
