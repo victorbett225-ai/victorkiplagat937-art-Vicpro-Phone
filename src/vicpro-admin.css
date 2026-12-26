@@ -55,3 +55,9 @@
 .assistant-feedback-dialog textarea:focus-visible{outline:3px solid #b6c8fa;outline-offset:2px}
 .assistant-feedback-actions,.vicpro-upgrade-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 @media(max-width:700px){.assistant-feedback-actions,.vicpro-upgrade-buttons{display:grid;grid-template-columns:1fr}.assistant-feedback-actions button,.vicpro-upgrade-buttons button{width:100%}}
+
+.vicpro-admin-panel textarea{min-height:72px;width:100%;padding:10px 12px;border:1px solid #475a7b;border-radius:8px;background:#0c1528;color:inherit;font:inherit;line-height:1.5;resize:vertical}
+.vicpro-admin-panel textarea:focus-visible{outline:3px solid #b6c8fa;outline-offset:2px}
+.vicpro-admin-feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.vicpro-admin-feature-grid .vicpro-admin-check{justify-content:flex-start;margin:0}
+@media(max-width:720px){.vicpro-admin-feature-grid{grid-template-columns:1fr}}
