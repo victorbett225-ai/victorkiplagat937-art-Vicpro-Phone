@@ -88,3 +88,25 @@
 .assistant-feedback-unread{border-color:#92763d;color:#f4d49c}
 .assistant-feedback-read{color:var(--muted,#aab8d2)}
 @media(max-width:700px){.assistant-feedback-inbox-toolbar{align-items:flex-start}.assistant-feedback-inbox-toolbar .assistant-feedback-actions{width:100%}.assistant-feedback-inbox-toolbar .assistant-feedback-actions button{width:100%}}
+
+.vicpro-admin-home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.vicpro-admin-home-card{display:flex;align-items:flex-start;gap:12px;min-width:0;min-height:88px;padding:15px;text-align:left;border:1px solid #354666;border-radius:10px;background:#121e34;color:inherit;cursor:pointer}
+.vicpro-admin-home-card>svg{width:22px;height:22px;flex-shrink:0;color:#b7c8f0}
+.vicpro-admin-home-card>span{display:grid;gap:5px;min-width:0}
+.vicpro-admin-home-card small{font-size:12px;line-height:1.5;color:#aab8d2}
+.vicpro-admin-home-card:focus-visible{outline:3px solid #b6c8fa;outline-offset:2px}
+.vicpro-admin-section-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px}
+.vicpro-admin-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#bec9dc;font-size:13px}
+.vicpro-appeal-list{display:grid;gap:14px}
+.vicpro-appeal-card{display:grid;gap:12px;min-width:0;padding:16px;border:1px solid #354666;border-radius:11px;background:#121e34}
+.vicpro-appeal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.vicpro-appeal-heading>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.vicpro-appeal-heading small,.vicpro-appeal-meta{font-size:12px;color:#aab8d2;line-height:1.5}
+.vicpro-appeal-text{margin:0;padding:12px;border:1px solid #354666;border-radius:8px;background:#0c1528;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.vicpro-appeal-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.vicpro-manual-suspension-controls{display:grid;grid-template-columns:minmax(180px,0.7fr) minmax(240px,1.3fr);gap:12px}
+.vicpro-manual-suspension-controls label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.vicpro-admin-panel .vicpro-manual-suspension-controls input,.vicpro-admin-panel .vicpro-manual-suspension-controls select{min-height:42px;width:100%;padding:9px 11px;border:1px solid #475a7b;border-radius:8px;background:#0c1528;color:inherit;font:inherit}
+.vicpro-user-restriction-actions{display:flex;gap:8px;flex-wrap:wrap;max-width:100%}
+.vicpro-user-restriction-actions button{white-space:normal}
+@media(max-width:720px){.vicpro-admin-home-grid,.vicpro-manual-suspension-controls{grid-template-columns:1fr}.vicpro-admin-section-actions{display:grid;grid-template-columns:1fr}.vicpro-admin-section-actions button{width:100%}.vicpro-appeal-heading{align-items:flex-start}.vicpro-appeal-meta{display:grid}.vicpro-user-restriction-actions{display:grid;grid-template-columns:1fr}.vicpro-user-restriction-actions button{width:100%}}

@@ -35,6 +35,21 @@ function stripFeedbackContactDetails(value: unknown, maxLength = 2000): string {
     .trim()
     .slice(0, maxLength);
 }
+async function sendModerationEmail(to: string, subject: string, text: string) {
+  const apiKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
+  const from = (Deno.env.get("RESEND_FROM_EMAIL") || "").trim();
+  if (!apiKey || !from || !to) return false;
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [to], subject, text }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
 
 async function findOrCreateSupportConversation(adminClient: any, reporterId: string): Promise<{ conversationId: string; ownerId: string }> {
   const { data: userResult, error: userError } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
@@ -406,6 +421,104 @@ Deno.serve(async (request: Request) => {
     });
   }
 
+  if (action === "list-moderation-appeals") {
+    const { data: appealRows, error: appealError } = await adminClient.from("vicpro_suspension_appeals")
+      .select("id,suspension_id,user_id,appeal_text,status,admin_response,reviewed_at,created_at,acknowledgement_email_status")
+      .order("created_at", { ascending: false }).limit(300);
+    if (appealError) return jsonResponse({ error: "VicPro could not load the Super Admin Messages inbox." }, 503);
+    const userIds = Array.from(new Set((appealRows || []).map((item: any) => item.user_id).filter(Boolean)));
+    const suspensionIds = Array.from(new Set((appealRows || []).map((item: any) => item.suspension_id).filter(Boolean)));
+    const [{ data: profiles, error: profileError }, { data: suspensions, error: suspensionError }] = await Promise.all([
+      userIds.length ? adminClient.from("profiles").select("id,display_name,email,phone,vicpro_id").in("id", userIds) : Promise.resolve({ data: [], error: null }),
+      suspensionIds.length ? adminClient.from("vicpro_user_suspensions").select("id,source,reason,category,detail,starts_at,expires_at,is_permanent,status").in("id", suspensionIds) : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (profileError || suspensionError) return jsonResponse({ error: "VicPro could not load appeal account details." }, 503);
+    const profileMap = new Map((profiles || []).map((item: any) => [item.id, item]));
+    const suspensionMap = new Map((suspensions || []).map((item: any) => [item.id, item]));
+    return jsonResponse({
+      appeals: (appealRows || []).map((item: any) => ({
+        ...item,
+        account: profileMap.get(item.user_id) || null,
+        suspension: suspensionMap.get(item.suspension_id) || null,
+      })),
+      total: appealRows?.length || 0,
+    });
+  }
+
+  if (action === "review-moderation-appeal") {
+    const appealId = typeof body.appeal_id === "string" ? body.appeal_id : "";
+    const decision = body.decision === "approve" ? "approve" : body.decision === "reject" ? "reject" : "";
+    const responseText = typeof body.admin_response === "string" ? body.admin_response.trim().slice(0, 2000) : "";
+    if (!appealId || !decision) return jsonResponse({ error: "Choose an appeal and an approval or rejection decision." }, 400);
+    const { data: appeal, error: appealError } = await adminClient.from("vicpro_suspension_appeals")
+      .select("id,user_id,suspension_id,status").eq("id", appealId).maybeSingle();
+    if (appealError || !appeal) return jsonResponse({ error: "That appeal could not be found." }, 404);
+    if (appeal.status !== "pending") return jsonResponse({ error: "This appeal has already been reviewed." }, 409);
+    const savedResponse = responseText || (decision === "approve"
+      ? "Your appeal was approved. Your VicPro account restriction has been removed."
+      : "Your appeal was reviewed. The current suspension remains in effect until its scheduled end time.");
+    const { data: saved, error: saveError } = await adminClient.from("vicpro_suspension_appeals").update({
+      status: decision === "approve" ? "approved" : "rejected",
+      admin_response: savedResponse,
+      reviewed_by: user.id,
+      reviewed_at: new Date().toISOString(),
+    }).eq("id", appealId).select("id,status,admin_response,reviewed_at").single();
+    if (saveError || !saved) return jsonResponse({ error: "VicPro could not save the appeal decision." }, 503);
+    const { data: suspension } = await adminClient.from("vicpro_user_suspensions")
+      .select("id,expires_at,is_permanent").eq("id", appeal.suspension_id).maybeSingle();
+    if (decision === "approve") {
+      await adminClient.from("vicpro_user_suspensions").update({
+        status: "cleared", appeal_token_hash: null, updated_at: new Date().toISOString(),
+      }).eq("id", appeal.suspension_id);
+    } else {
+      const stillActive = Boolean(suspension?.is_permanent || (suspension?.expires_at && new Date(suspension.expires_at).getTime() > Date.now()));
+      await adminClient.from("vicpro_user_suspensions").update({
+        status: stillActive ? "active" : "expired", appeal_token_hash: null, updated_at: new Date().toISOString(),
+      }).eq("id", appeal.suspension_id);
+    }
+    const { data: account } = await adminClient.auth.admin.getUserById(appeal.user_id);
+    const targetEmail = String(account?.user?.email || "").trim();
+    let decisionEmailSent = false;
+    if (targetEmail) decisionEmailSent = await sendModerationEmail(
+      targetEmail,
+      decision === "approve" ? "VicPro Phone — your appeal was approved" : "VicPro Phone — your appeal was reviewed",
+      [
+        "Your VicPro Phone suspension appeal has been reviewed.",
+        "Decision: " + (decision === "approve" ? "Approved. Your account restriction has been removed." : "Not approved. The current suspension remains in effect until its scheduled end time."),
+        "Message from the VicPro Super Admin team: " + savedResponse,
+        "",
+        "VicPro Phone Support", "victorbett225@gmail.com", "vicprophone@outlook.com",
+      ].join("\n"),
+    );
+    await adminClient.from("vicpro_admin_audit_log").insert({
+      admin_user_id: user.id,
+      action: decision === "approve" ? "approve_suspension_appeal" : "reject_suspension_appeal",
+      details: { appeal_id: appealId, suspension_id: appeal.suspension_id, user_id: appeal.user_id, decision_email_sent: decisionEmailSent },
+    });
+    return jsonResponse({
+      saved: true, appeal: saved, decisionEmailSent,
+      message: decision === "approve" ? "Appeal approved. The suspension is cleared." : "Appeal reviewed. The suspension remains in effect until its end time.",
+    });
+  }
+
+  if (action === "delete-moderation-appeal") {
+    const appealId = typeof body.appeal_id === "string" ? body.appeal_id : "";
+    if (!appealId) return jsonResponse({ error: "Choose an appeal to delete." }, 400);
+    const { data: appeal, error: lookupError } = await adminClient.from("vicpro_suspension_appeals")
+      .select("id,suspension_id,user_id").eq("id", appealId).maybeSingle();
+    if (lookupError || !appeal) return jsonResponse({ error: "That appeal could not be found." }, 404);
+    const { error: deleteError } = await adminClient.from("vicpro_suspension_appeals").delete().eq("id", appealId);
+    if (deleteError) return jsonResponse({ error: "VicPro could not delete this appeal." }, 503);
+    await adminClient.from("vicpro_user_suspensions").update({
+      status: "active", appeal_token_hash: null, updated_at: new Date().toISOString(),
+    }).eq("id", appeal.suspension_id).eq("status", "appeal_pending");
+    await adminClient.from("vicpro_admin_audit_log").insert({
+      admin_user_id: user.id, action: "delete_suspension_appeal",
+      details: { appeal_id: appealId, suspension_id: appeal.suspension_id, user_id: appeal.user_id },
+    });
+    return jsonResponse({ saved: true, message: "Appeal deleted from the separate Super Admin Messages inbox." });
+  }
+
   if (action === "list-users") {
     const query = typeof body.query === "string" ? body.query.trim().toLowerCase().slice(0, 120) : "";
     const { data: usersResult, error: usersError } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
@@ -413,61 +526,96 @@ Deno.serve(async (request: Request) => {
     const users = (usersResult?.users || []).slice(0, 1000);
     const ids = users.map((item: any) => item.id);
     const { data: profileRows, error: profileError } = ids.length
-      ? await adminClient.from("profiles").select("id,display_name").in("id", ids)
+      ? await adminClient.from("profiles").select("id,display_name,email,phone,vicpro_id").in("id", ids)
       : { data: [], error: null };
-    if (profileError) return jsonResponse({ error: "VicPro could not load account display names." }, 503);
-    const profileNames = new Map((profileRows || []).map((item: any) => [item.id, item.display_name]));
+    if (profileError) return jsonResponse({ error: "VicPro could not load account display names and contact details." }, 503);
+    const profileMap = new Map((profileRows || []).map((item: any) => [item.id, item]));
     const matched = users.filter((account: any) => {
-      const email = String(account.email || "").toLowerCase();
-      const displayName = String(profileNames.get(account.id) || "").toLowerCase();
-      return !query || email.includes(query) || displayName.includes(query);
-    }).slice(0, 100);
+      const profile: any = profileMap.get(account.id) || {};
+      const searchable = [account.email, profile.email, profile.display_name, profile.phone, profile.vicpro_id]
+        .map((value) => String(value || "").toLowerCase());
+      return !query || searchable.some((value) => value.includes(query));
+    });
+    const matchedIds = matched.map((account: any) => account.id);
+    const { data: suspensions, error: suspensionError } = matchedIds.length
+      ? await adminClient.from("vicpro_user_suspensions").select("id,user_id,reason,expires_at,is_permanent,status,source").in("user_id", matchedIds).in("status", ["active","appeal_pending"]).or("is_permanent.eq.true,expires_at.gt." + new Date().toISOString())
+      : { data: [], error: null };
+    if (suspensionError) return jsonResponse({ error: "VicPro could not load account restriction details." }, 503);
+    const suspensionMap = new Map((suspensions || []).map((item: any) => [item.user_id, item]));
     return jsonResponse({
-      users: matched.map((account: any) => ({
-        id: account.id,
-        email: account.email || "",
-        display_name: profileNames.get(account.id) || "VicPro user",
-        email_verified: Boolean(account.email_confirmed_at),
-        created_at: account.created_at,
-        last_sign_in_at: account.last_sign_in_at || null,
-        banned_until: account.banned_until || null,
-        is_owner: String(account.email || "").trim().toLowerCase() === PRIMARY_OWNER_EMAIL,
-        role: OWNER_ROLE_BY_EMAIL.get(String(account.email || "").trim().toLowerCase()) || String((account.app_metadata as any)?.role || "member"),
-      })),
-      returned: Math.min(matched.length, 100),
-      total_matches: matched.length,
+      users: matched.map((account: any) => {
+        const profile: any = profileMap.get(account.id) || {};
+        const suspension: any = suspensionMap.get(account.id) || null;
+        return {
+          id: account.id, email: account.email || profile.email || "",
+          display_name: profile.display_name || "VicPro user", phone: profile.phone || "",
+          vicpro_id: profile.vicpro_id || "", email_verified: Boolean(account.email_confirmed_at),
+          created_at: account.created_at, last_sign_in_at: account.last_sign_in_at || null,
+          banned_until: account.banned_until || null, suspension_id: suspension?.id || null,
+          suspension_reason: suspension?.reason || "", suspension_expires_at: suspension?.expires_at || null,
+          is_permanent: suspension?.is_permanent || false, suspension_status: suspension?.status || null,
+          is_owner: String(account.email || "").trim().toLowerCase() === PRIMARY_OWNER_EMAIL,
+          role: OWNER_ROLE_BY_EMAIL.get(String(account.email || "").trim().toLowerCase()) || String((account.app_metadata as any)?.role || "member"),
+        };
+      }),
+      returned: matched.length, total_matches: matched.length,
     });
   }
 
   if (action === "set-user-access") {
     const targetId = typeof body.user_id === "string" ? body.user_id : "";
-    const operation = body.operation === "suspend" ? "suspend" : body.operation === "restore" ? "restore" : "";
+    const operation = body.operation === "suspend" ? "suspend" : body.operation === "ban" ? "ban" : body.operation === "restore" ? "restore" : "";
+    const duration = typeof body.duration === "string" ? body.duration : "1d";
+    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 1000) : "";
+    const durations: Record<string, number> = { "3h": 3, "12h": 12, "1d": 24, "2d": 48, "7d": 168, "30d": 720 };
     if (!targetId || !operation) return jsonResponse({ error: "Choose an account and a valid access action." }, 400);
+    if (operation !== "restore" && reason.length < 3) return jsonResponse({ error: "Enter a reason for this manual suspension or ban." }, 400);
+    if (operation === "suspend" && !Object.prototype.hasOwnProperty.call(durations, duration)) return jsonResponse({ error: "Choose one of the available suspension durations." }, 400);
     const { data: targetResult, error: targetError } = await adminClient.auth.admin.getUserById(targetId);
     const target = targetResult?.user;
     if (targetError || !target) return jsonResponse({ error: "That VicPro account could not be found." }, 404);
     const targetEmail = String(target.email || "").trim().toLowerCase();
-    if (OWNER_EMAILS.has(targetEmail) || (target.app_metadata as any)?.role === "super_admin") {
-      return jsonResponse({ error: "Approved VicPro Super Admin owner accounts cannot be suspended or restricted from this user manager." }, 403);
+    if (OWNER_EMAILS.has(targetEmail) || (target.app_metadata as any)?.role === "super_admin") return jsonResponse({ error: "Approved VicPro Super Admin owner accounts cannot be suspended or restricted from this user manager." }, 403);
+
+    if (operation === "restore") {
+      const { error: clearError } = await adminClient.from("vicpro_user_suspensions").update({
+        status: "cleared", appeal_token_hash: null, updated_at: new Date().toISOString(),
+      }).eq("user_id", targetId).in("status", ["active","appeal_pending"]);
+      if (clearError) return jsonResponse({ error: "VicPro could not restore this account." }, 503);
+      // Clear legacy Supabase Auth bans created by older VicPro releases.
+      const authRestore = await adminClient.auth.admin.updateUserById(targetId, { ban_duration: "none" });
+      if (authRestore.error) console.error("VicPro restored its server suspension but could not clear a legacy Auth ban.");
+      await adminClient.from("vicpro_admin_audit_log").insert({ admin_user_id: user.id, action: "restore_user_account", details: { target_user_id: targetId, target_email: targetEmail } });
+      return jsonResponse({ saved: true, user_id: targetId, operation, message: "This account's VicPro suspension or ban has been removed.", existing_sessions_note: "The user can sign in again. VicPro also checks the restriction before messages are sent." });
     }
-    const update = await adminClient.auth.admin.updateUserById(targetId, {
-      ban_duration: operation === "suspend" ? "876000h" : "none",
-    });
-    if (update.error) return jsonResponse({ error: "VicPro could not update this account's sign-in access." }, 503);
+
+    const now = new Date();
+    const permanent = operation === "ban";
+    const expiresAt = permanent ? null : new Date(now.getTime() + durations[duration] * 60 * 60 * 1000).toISOString();
+    const { data: current, error: currentError } = await adminClient.from("vicpro_user_suspensions")
+      .select("id").eq("user_id", targetId).in("status", ["active","appeal_pending"]).maybeSingle();
+    if (currentError) return jsonResponse({ error: "VicPro could not check this account's current restriction." }, 503);
+    const restriction = {
+      source: "manual_admin", status: "active", reason,
+      category: permanent ? "Manual permanent ban" : "Manual administrator suspension",
+      detail: "Applied by " + callerEmail, starts_at: now.toISOString(), expires_at: expiresAt,
+      is_permanent: permanent, appeal_token_hash: null, appeal_token_issued_at: null,
+      created_by: user.id, updated_at: now.toISOString(),
+    };
+    const savedRestriction = current?.id
+      ? await adminClient.from("vicpro_user_suspensions").update(restriction).eq("id", current.id).select("id,expires_at,is_permanent").single()
+      : await adminClient.from("vicpro_user_suspensions").insert({ user_id: targetId, ...restriction }).select("id,expires_at,is_permanent").single();
+    if (savedRestriction.error || !savedRestriction.data) return jsonResponse({ error: "VicPro could not save this account restriction." }, 503);
+    const clearLegacyAuthBan = await adminClient.auth.admin.updateUserById(targetId, { ban_duration: "none" });
+    if (clearLegacyAuthBan.error) console.error("VicPro saved the app restriction but could not clear a legacy Auth ban.");
     await adminClient.from("vicpro_admin_audit_log").insert({
-      admin_user_id: user.id,
-      action: operation === "suspend" ? "suspend_user_account" : "restore_user_account",
-      details: { target_user_id: targetId, target_email: targetEmail },
+      admin_user_id: user.id, action: permanent ? "permanently_ban_user_account" : "manually_suspend_user_account",
+      details: { target_user_id: targetId, target_email: targetEmail, duration: permanent ? "permanent" : duration, reason },
     });
     return jsonResponse({
-      saved: true,
-      user_id: targetId,
-      operation,
-      banned_until: update.data.user?.banned_until || null,
-      message: operation === "suspend"
-        ? "This account is suspended from new sign-ins and session refreshes."
-        : "This account's sign-in suspension has been removed.",
-      existing_sessions_note: "An access token that was issued before suspension can remain valid until it expires.",
+      saved: true, user_id: targetId, operation, banned_until: expiresAt,
+      message: permanent ? "This account has been permanently banned from using VicPro Phone." : "This account has been suspended for " + duration + ".",
+      existing_sessions_note: "Open sessions are checked against the server-side restriction and are signed out by VicPro before further messages can be sent.",
     });
   }
 
