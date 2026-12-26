@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ShieldCheck, Bot, CreditCard, Users, Settings, Save, X, RefreshCw, Smartphone, AlertCircle, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, Bot, CreditCard, Users, Settings, Save, X, RefreshCw, Smartphone, AlertCircle, CheckCircle2, Search, UserRound } from "lucide-react";
 import "./vicpro-admin.css";
 
 type Plan = {
@@ -15,6 +15,7 @@ type AdminSettings = {
   reset_timezone: "Africa/Nairobi";
 };
 type Owner = { email: string; registered: boolean; email_verified: boolean; role: string };
+type ManagedUser = { id:string; email:string; display_name:string; email_verified:boolean; created_at:string; last_sign_in_at:string|null; banned_until:string|null; is_owner:boolean; role:string };
 type Integrations = {
   mpesa: { ready: boolean; status: string; live_prompts_enabled: boolean };
   phone_verification: { ready: boolean; status: string };
@@ -32,11 +33,15 @@ function errorText(error: any, fallback: string) {
 }
 
 export default function VicProAdmin({ client, onClose }: Props) {
-  const [section, setSection] = useState<"ai" | "platform" | "plans" | "payments" | "owners">("ai");
+  const [section, setSection] = useState<"ai" | "platform" | "plans" | "payments" | "users" | "owners">("ai");
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [platform, setPlatform] = useState<PlatformSettings | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [owners, setOwners] = useState<Owner[]>([]);
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
+  const [userSearch, setUserSearch] = useState("");
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [userActionId, setUserActionId] = useState<string | null>(null);
   const [integrations, setIntegrations] = useState<Integrations | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -84,6 +89,40 @@ export default function VicProAdmin({ client, onClose }: Props) {
     setNotice("AI limits saved. The server will enforce the new limits for all accounts.");
   }
 
+  async function loadUsers(search = userSearch) {
+    setUsersLoading(true); setError(""); setNotice("");
+    const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
+      body: { action: "list-users", query: search.trim() },
+    });
+    setUsersLoading(false);
+    if (invokeError || !Array.isArray(data?.users)) {
+      setError(errorText(data, invokeError?.message || "Could not load VicPro accounts."));
+      return;
+    }
+    setManagedUsers(data.users);
+    setNotice("Loaded " + data.users.length + " matching VicPro accounts.");
+  }
+
+  async function setUserAccess(user: ManagedUser, operation: "suspend" | "restore") {
+    if (user.is_owner || user.role === "super_admin") {
+      setError("Approved owner accounts cannot be restricted from this screen.");
+      return;
+    }
+    const actionLabel = operation === "suspend" ? "suspend" : "restore";
+    if (!window.confirm("Are you sure you want to " + actionLabel + " " + (user.email || user.display_name) + "?")) return;
+    setUserActionId(user.id); setError(""); setNotice("");
+    const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
+      body: { action: "set-user-access", user_id: user.id, operation },
+    });
+    setUserActionId(null);
+    if (invokeError || !data?.saved) {
+      setError(errorText(data, invokeError?.message || "Could not update this account."));
+      return;
+    }
+    setNotice(data.message + " " + data.existing_sessions_note);
+    await loadUsers(userSearch);
+  }
+
   async function savePlatform() {
     if (!platform) return;
     setSaving(true); setError(""); setNotice("");
@@ -128,6 +167,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
     { id: "platform" as const, label: "Platform controls", icon: Settings },
     { id: "plans" as const, label: "Subscription plans", icon: CreditCard },
     { id: "payments" as const, label: "Payments and verification", icon: Settings },
+    { id: "users" as const, label: "User management", icon: UserRound },
     { id: "owners" as const, label: "Owner accounts", icon: Users },
   ];
 
@@ -247,6 +287,40 @@ export default function VicProAdmin({ client, onClose }: Props) {
           <p>Email-first signup remains unchanged. Phone verification is optional and will not block account creation. SMS verification will only send when the selected provider is configured and enabled.</p>
           <div className="vicpro-admin-note"><b>Provider configuration is pending</b><span>Africa's Talking is the proposed Kenyan SMS provider. After the owner approves activation, the secure Supabase Function Secrets will require AFRICASTALKING_API_KEY, AFRICASTALKING_USERNAME, optional AFRICASTALKING_SENDER_ID, AFRICASTALKING_MODE, VICPRO_OTP_SECRET and VICPRO_PHONE_OTP_ENABLED. The verification release gate is currently off, so no SMS is sent. Confirm the sender ID, account balance and per-message charges before enabling it.</span></div>
         </article>
+      </div>}
+
+      {section === "users" && <div className="vicpro-admin-section">
+        <h4>VicPro user accounts</h4>
+        <p className="muted">Search by email address or display name. You can suspend or restore ordinary user sign-in. The two approved Super Admin owners are protected from restriction here.</p>
+        <form className="vicpro-user-search" onSubmit={event => { event.preventDefault(); void loadUsers(userSearch); }}>
+          <label htmlFor="vicpro-admin-user-search">Search users by name or email</label>
+          <div className="vicpro-user-search-row">
+            <input id="vicpro-admin-user-search" type="search" value={userSearch} onChange={event => setUserSearch(event.target.value)} placeholder="Enter a name or email address" />
+            <button type="submit" className="primary" disabled={usersLoading}><Search aria-hidden="true" /> {usersLoading ? "Searching…" : "Search users"}</button>
+          </div>
+        </form>
+        <button type="button" className="secondary-action" disabled={usersLoading} onClick={() => void loadUsers("")}><RefreshCw aria-hidden="true" /> Load recent users</button>
+        {usersLoading && <p role="status">Loading VicPro accounts…</p>}
+        {!usersLoading && !managedUsers.length && <p className="muted">No accounts are loaded. Search for a name or email address, or load recent users.</p>}
+        <div className="vicpro-user-list">
+          {managedUsers.map(user => {
+            const suspended = !!user.banned_until && new Date(user.banned_until).getTime() > Date.now();
+            return <article className="vicpro-user-row" key={user.id}>
+              <UserRound aria-hidden="true" />
+              <div className="vicpro-user-details">
+                <b>{user.display_name}</b>
+                <span>{user.email || "No email address"}</span>
+                <small>{user.email_verified ? "Email verified" : "Email not verified"} · Created {new Date(user.created_at).toLocaleDateString("en-KE")}</small>
+                <small>{user.last_sign_in_at ? "Last sign-in " + new Date(user.last_sign_in_at).toLocaleString("en-KE") : "Has not signed in yet"}</small>
+                {user.is_owner || user.role === "super_admin" ? <span className="status-ready">Super Admin owner — protected</span> : suspended ? <span className="status-pending">Suspended from new sign-ins</span> : <span className="status-ready">Active account</span>}
+              </div>
+              {!user.is_owner && user.role !== "super_admin" && <button type="button" className={suspended ? "secondary-action" : "danger-action"} disabled={userActionId === user.id} onClick={() => void setUserAccess(user, suspended ? "restore" : "suspend")}>
+                {userActionId === user.id ? "Saving…" : suspended ? "Restore sign-in" : "Suspend account"}
+              </button>}
+            </article>;
+          })}
+        </div>
+        <div className="vicpro-admin-note"><b>Account suspension behaviour</b><span>Suspending prevents new sign-ins and session refreshes. A previously issued access token may continue to work until that token expires. This does not delete the account, messages, contacts or files.</span></div>
       </div>}
 
       {section === "owners" && <div className="vicpro-admin-section">
