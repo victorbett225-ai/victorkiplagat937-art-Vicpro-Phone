@@ -26,6 +26,7 @@ Deno.serve(async (request: Request) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const groqKey = (Deno.env.get("GROQ_API_KEY") || "").trim().replace(/^["\']|["\']$/g, "");
   const model = Deno.env.get("GROQ_MODEL") || "openai/gpt-oss-120b";
   const visionModel = Deno.env.get("GROQ_VISION_MODEL") || "qwen/qwen3.8-27b";
@@ -37,6 +38,25 @@ Deno.serve(async (request: Request) => {
       error: "The VicPro AI Assistant is not configured yet. Please contact the app administrator.",
     }, 503);
   }
+
+  let serviceClient: any = null;
+  let reservation: { user_id: string; feature: string; usage_date: string } | null = null;
+  let aiQuota: any = null;
+  const releaseReservation = async () => {
+    if (!serviceClient || !reservation) return;
+    const current = reservation;
+    reservation = null;
+    try {
+      const { error } = await serviceClient.rpc("release_vicpro_ai_request", {
+        p_user_id: current.user_id,
+        p_feature: current.feature,
+        p_usage_date: current.usage_date,
+      });
+      if (error) console.error("VicPro could not release a failed AI request reservation.");
+    } catch {
+      console.error("VicPro could not release a failed AI request reservation.");
+    }
+  };
 
   try {
     const supabase = createClient(supabaseUrl, supabaseKey, {
@@ -88,6 +108,32 @@ Deno.serve(async (request: Request) => {
         { type: "image_url", image_url: { url: visualImage } },
       ];
     }
+    if (!serviceRoleKey) {
+      return jsonResponse({ code: "AI_LIMIT_SERVICE_UNAVAILABLE", error: "VicPro AI usage controls are not configured yet. Please contact the app administrator." }, 503);
+    }
+    serviceClient = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const feature = visualImage ? "describer" : "assistant";
+    const { data: quota, error: quotaError } = await serviceClient.rpc("reserve_vicpro_ai_request", {
+      p_user_id: userData.user.id,
+      p_feature: feature,
+    });
+    if (quotaError || !quota) {
+      console.error("VicPro AI quota reservation failed:", quotaError?.message || "No reservation response.");
+      return jsonResponse({ code: "AI_LIMIT_SERVICE_UNAVAILABLE", error: "VicPro could not verify your daily AI allowance. Please try again shortly." }, 503);
+    }
+    aiQuota = quota;
+    if (quota.allowed !== true) {
+      return jsonResponse({
+        code: "AI_DAILY_LIMIT_REACHED",
+        feature,
+        usage: quota,
+        error: feature === "describer"
+          ? "You have reached your daily VicPro AI Describer limit. Subscribe to get more descriptions and advanced AI features."
+          : "You have reached your daily VicPro AI Assistant limit. Subscribe to get more questions and advanced AI features.",
+      }, 429);
+    }
+    reservation = { user_id: userData.user.id, feature, usage_date: String(quota.usage_date) };
+
     const visualInstruction = visualImage
       ? (visualMode === "screen"
         ? "The user has explicitly shared one still image from a screen or application window for this request. Describe what is visibly present and answer the user's question using that image. Read visible text only when legible, distinguish what you can actually see from guesses, and say when text is too small or unclear. Do not claim to inspect other parts of the screen or the user's device."
@@ -179,6 +225,7 @@ Deno.serve(async (request: Request) => {
     if (!groqCall.response.ok && groqCall.response.status === 400 && useBrowserSearch && !generateFile) {
       const rejectedReason = String(groqCall.body?.error?.message || groqCall.body?.error?.code || "browser_search request rejected").slice(0, 240);
       console.error("Groq rejected the required browser_search request", rejectedReason);
+      await releaseReservation();
       return jsonResponse({
         code: "WEB_SEARCH_UNAVAILABLE",
         error: "VicPro could not complete the live web search for this question. I do not want to guess or present unverified information as fact. Please try again shortly.",
@@ -188,6 +235,7 @@ Deno.serve(async (request: Request) => {
     const upstream = groqCall.response;
     const result = groqCall.body;
     if (!upstream.ok) {
+      await releaseReservation();
       const upstreamMessage = String(result?.error?.message || result?.error?.code || result?.error?.type || "Unknown Groq API error").slice(0, 300);
       console.error("Groq request failed", upstream.status, upstreamMessage, {
         model: visualImage ? visionModel : model,
@@ -221,7 +269,10 @@ Deno.serve(async (request: Request) => {
       : Array.isArray(messageContent)
         ? messageContent.map((part: any) => typeof part?.text === "string" ? part.text : "").join("\n")
         : "";
-    if (!reply.trim()) return jsonResponse({ error: "The VicPro AI Assistant returned an empty answer. Please try again." }, 502);
+    if (!reply.trim()) {
+      await releaseReservation();
+      return jsonResponse({ error: "The VicPro AI Assistant returned an empty answer. Please try again." }, 502);
+    }
 
     if (generateFile) {
       try {
@@ -236,11 +287,17 @@ Deno.serve(async (request: Request) => {
           if (!fileName.toLowerCase().endsWith("." + format)) fileName += "." + format;
           file = { fileName, format, content: candidate.content.slice(0, 100000) };
         }
-        return jsonResponse({ reply: textReply, file });
-      } catch { return jsonResponse({ reply: reply.trim(), file: null }); }
+        reservation = null;
+        return jsonResponse({ reply: textReply, file, usage: aiQuota });
+      } catch {
+        reservation = null;
+        return jsonResponse({ reply: reply.trim(), file: null, usage: aiQuota });
+      }
     }
-    return jsonResponse({ reply: reply.trim(), file: null });
+    reservation = null;
+    return jsonResponse({ reply: reply.trim(), file: null, usage: aiQuota });
   } catch (error) {
+    await releaseReservation();
     console.error("VicPro AI Assistant request failed", error);
     return jsonResponse({ error: "The VicPro AI Assistant could not connect to Groq. Please check your internet connection and try again." }, 502);
   }
