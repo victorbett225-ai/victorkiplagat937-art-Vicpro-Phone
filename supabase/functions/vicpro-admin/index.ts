@@ -1,0 +1,182 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Cache-Control": "no-store",
+};
+const OWNER_EMAILS = new Set(["victorbett225@gmail.com", "vicprophone@outlook.com"]);
+const PLAN_DURATIONS: Record<string, number> = { day: 1, week: 7, month: 30, year: 365 };
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
+function asInteger(value: unknown, fallback: number, minimum = 0, maximum = 100000) {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed)) return fallback;
+  return Math.max(minimum, Math.min(maximum, parsed));
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
+  const authorization = request.headers.get("Authorization") || "";
+  if (!authorization.startsWith("Bearer ")) return jsonResponse({ error: "Sign in to VicPro Phone first." }, 401);
+
+  const url = Deno.env.get("SUPABASE_URL") || "";
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!url || !anonKey || !serviceKey) return jsonResponse({ error: "The VicPro management service is not configured." }, 503);
+
+  const userClient = createClient(url, anonKey, {
+    global: { headers: { Authorization: authorization } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: userData, error: userError } = await userClient.auth.getUser();
+  if (userError || !userData.user) return jsonResponse({ error: "Your VicPro sign-in has expired. Sign in again." }, 401);
+  const user = userData.user;
+  const callerEmail = (user.email || "").trim().toLowerCase();
+  const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || typeof body.action !== "string") return jsonResponse({ error: "Choose a VicPro management action." }, 400);
+  const action = body.action as string;
+
+  // These public, authenticated actions never return private admin configuration.
+  if (action === "public-plans") {
+    const { data, error } = await adminClient.from("vicpro_subscription_plans")
+      .select("id,code,display_name,duration_days,price_kes,assistant_daily_limit,describer_daily_limit,describer_enabled")
+      .eq("enabled", true).not("price_kes", "is", null).order("sort_order");
+    if (error) return jsonResponse({ error: "Subscription plans are temporarily unavailable." }, 503);
+    return jsonResponse({ plans: data || [] });
+  }
+  if (action === "my-subscription") {
+    const { data, error } = await adminClient.from("vicpro_user_subscriptions")
+      .select("id,status,starts_at,expires_at,plan:vicpro_subscription_plans(code,display_name,assistant_daily_limit,describer_daily_limit,describer_enabled)")
+      .eq("user_id", user.id).eq("status", "active").gt("expires_at", new Date().toISOString())
+      .order("expires_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) return jsonResponse({ error: "Your subscription status is temporarily unavailable." }, 503);
+    return jsonResponse({ subscription: data || null });
+  }
+  if (action === "feedback") {
+    const rating = body.rating === "good" ? "good" : body.rating === "bad" ? "bad" : "";
+    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 2000) : "";
+    if (!rating) return jsonResponse({ error: "Choose Good or Bad feedback." }, 400);
+    if (rating === "bad" && reason.length < 3) return jsonResponse({ error: "Please explain why the AI response was bad before submitting." }, 400);
+    const { error } = await adminClient.from("vicpro_ai_response_feedback").insert({
+      user_id: user.id, rating, reason: rating === "bad" ? reason : null,
+    });
+    if (error) return jsonResponse({ error: "VicPro could not save your feedback. Please try again." }, 503);
+    return jsonResponse({ saved: true, message: "Thank you. Your feedback has been recorded." });
+  }
+
+  const isApprovedOwner = OWNER_EMAILS.has(callerEmail) && Boolean(user.email_confirmed_at);
+  if (!isApprovedOwner) return jsonResponse({ error: "This area is available only to verified VicPro owners." }, 403);
+
+  // Bootstrap both allowlisted owner accounts server-side. Roles are stored in app_metadata,
+  // which users cannot edit through the normal account profile API.
+  const { data: usersResult, error: usersError } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  if (usersError) return jsonResponse({ error: "VicPro could not verify the owner accounts." }, 503);
+  const ownerStatuses = [];
+  for (const account of (usersResult?.users || [])) {
+    const email = (account.email || "").trim().toLowerCase();
+    if (!OWNER_EMAILS.has(email)) continue;
+    const verified = Boolean(account.email_confirmed_at);
+    if (verified && (account.app_metadata as any)?.role !== "super_admin") {
+      const metadata = { ...(account.app_metadata || {}), role: "super_admin", vicpro_owner: true };
+      const update = await adminClient.auth.admin.updateUserById(account.id, { app_metadata: metadata });
+      if (update.error) console.error("VicPro owner role bootstrap failed for an allowlisted account.");
+    }
+    ownerStatuses.push({ email, registered: true, email_verified: verified, role: verified ? "super_admin" : "pending_verification" });
+  }
+  for (const email of OWNER_EMAILS) {
+    if (!ownerStatuses.some((item) => item.email === email)) ownerStatuses.push({ email, registered: false, email_verified: false, role: "not_registered" });
+  }
+
+  await adminClient.from("vicpro_admin_audit_log").insert({
+    admin_user_id: user.id, action: "owner_dashboard_access",
+    details: { action, account: callerEmail },
+  });
+
+  if (action === "bootstrap" || action === "status") {
+    return jsonResponse({ isSuperAdmin: true, role: "super_admin", owners: ownerStatuses });
+  }
+
+  if (action === "get-settings") {
+    const [{ data: settings, error: settingsError }, { data: plans, error: plansError }] = await Promise.all([
+      adminClient.from("vicpro_ai_access_settings").select("*").eq("id", "global").single(),
+      adminClient.from("vicpro_subscription_plans").select("*").order("sort_order"),
+    ]);
+    if (settingsError || plansError) return jsonResponse({ error: "VicPro could not load the management settings. Apply the VicPro subscription database migration first." }, 503);
+    const mpesaReady = Deno.env.get("MPESA_STK_ENABLED") === "true"
+      && Boolean(Deno.env.get("DARAJA_CONSUMER_KEY"))
+      && Boolean(Deno.env.get("DARAJA_CONSUMER_SECRET"))
+      && Boolean(Deno.env.get("DARAJA_SHORTCODE"))
+      && Boolean(Deno.env.get("DARAJA_PASSKEY"))
+      && Boolean(Deno.env.get("DARAJA_MODE"))
+      && Boolean(Deno.env.get("SUPABASE_URL"));
+    const smsReady = Deno.env.get("VICPRO_PHONE_OTP_ENABLED") === "true"
+      && Boolean(Deno.env.get("AFRICASTALKING_API_KEY"))
+      && Boolean(Deno.env.get("AFRICASTALKING_USERNAME"));
+    return jsonResponse({
+      isSuperAdmin: true, role: "super_admin", settings, plans: plans || [], owners: ownerStatuses,
+      integrations: {
+        mpesa: { ready: mpesaReady, status: mpesaReady ? "configured" : "not_configured", live_prompts_enabled: mpesaReady },
+        phone_verification: { ready: smsReady, status: smsReady ? "configured" : "not_configured" },
+        timezone: "Africa/Nairobi",
+      },
+    });
+  }
+
+  if (action === "save-settings") {
+    const limitsEnabled = body.limits_enabled === true;
+    const assistantLimit = asInteger(body.free_assistant_daily_limit, 20, 0, 100000);
+    const describerLimit = asInteger(body.free_describer_daily_limit, 5, 0, 100000);
+    const { data, error } = await adminClient.from("vicpro_ai_access_settings").update({
+      limits_enabled: limitsEnabled,
+      free_assistant_daily_limit: assistantLimit,
+      free_describer_daily_limit: describerLimit,
+      reset_timezone: "Africa/Nairobi",
+      updated_at: new Date().toISOString(),
+      updated_by: user.id,
+    }).eq("id", "global").select("*").single();
+    if (error) return jsonResponse({ error: "VicPro could not save the AI limits. Please try again." }, 503);
+    await adminClient.from("vicpro_admin_audit_log").insert({
+      admin_user_id: user.id, action: "save_ai_access_settings",
+      details: { limits_enabled: limitsEnabled, free_assistant_daily_limit: assistantLimit, free_describer_daily_limit: describerLimit },
+    });
+    return jsonResponse({ saved: true, settings: data });
+  }
+
+  if (action === "save-plan") {
+    const code = typeof body.code === "string" ? body.code : "";
+    if (!(code in PLAN_DURATIONS)) return jsonResponse({ error: "Choose a valid subscription duration." }, 400);
+    const price = Number(body.price_kes);
+    const assistantLimit = asInteger(body.assistant_daily_limit, 100, -1, 100000);
+    const describerLimit = asInteger(body.describer_daily_limit, 25, -1, 100000);
+    const enabled = body.enabled === true;
+    if (!Number.isInteger(price) || price < 1 || price > 10000000) return jsonResponse({ error: "Enter a valid subscription price in whole Kenyan shillings." }, 400);
+    if (enabled && (assistantLimit === 0 || describerLimit === 0) && body.confirm_zero_limits !== true) {
+      return jsonResponse({ error: "A paid plan has a zero daily allowance. Confirm the intended limits before enabling it." }, 400);
+    }
+    const { data, error } = await adminClient.from("vicpro_subscription_plans").update({
+      price_kes: price,
+      duration_days: PLAN_DURATIONS[code],
+      assistant_daily_limit: assistantLimit,
+      describer_daily_limit: describerLimit,
+      describer_enabled: body.describer_enabled !== false,
+      enabled,
+      updated_at: new Date().toISOString(),
+    }).eq("code", code).select("*").single();
+    if (error) return jsonResponse({ error: "VicPro could not save this subscription plan." }, 503);
+    await adminClient.from("vicpro_admin_audit_log").insert({
+      admin_user_id: user.id, action: "save_subscription_plan",
+      details: { code, price_kes: price, assistant_daily_limit: assistantLimit, describer_daily_limit: describerLimit, enabled },
+    });
+    return jsonResponse({ saved: true, plan: data });
+  }
+
+  return jsonResponse({ error: "Unsupported VicPro management action." }, 400);
+});
