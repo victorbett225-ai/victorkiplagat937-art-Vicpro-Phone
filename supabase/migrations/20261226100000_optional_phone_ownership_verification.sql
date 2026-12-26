@@ -67,3 +67,63 @@ $function$;
 
 revoke all on function private.find_vicpro_contact(text) from public, anon;
 grant execute on function private.find_vicpro_contact(text) to authenticated;
+
+create or replace function public.complete_vicpro_phone_verification(
+  p_attempt_id uuid,
+  p_user_id uuid,
+  p_phone_number text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_attempt public.vicpro_phone_otp_attempts%rowtype;
+  v_existing_user uuid;
+begin
+  select * into v_attempt
+  from public.vicpro_phone_otp_attempts
+  where id = p_attempt_id and user_id = p_user_id
+  for update;
+
+  if not found or v_attempt.status <> 'pending' or v_attempt.expires_at <= now() then
+    raise exception 'Verification request has expired or is no longer valid';
+  end if;
+  if v_attempt.phone_number <> p_phone_number then
+    raise exception 'The phone number does not match this verification request';
+  end if;
+  if v_attempt.attempt_count >= 5 then
+    raise exception 'Too many incorrect verification codes';
+  end if;
+
+  select user_id into v_existing_user
+  from public.vicpro_verified_phone_numbers
+  where phone_number = p_phone_number
+  for update;
+  if found and v_existing_user <> p_user_id then
+    raise exception 'This phone number is already verified by another VicPro account';
+  end if;
+
+  update public.profiles
+  set phone = p_phone_number
+  where id = p_user_id;
+  if not found then raise exception 'Your VicPro profile could not be found'; end if;
+
+  insert into public.vicpro_verified_phone_numbers(user_id, phone_number, verified_at, updated_at)
+  values (p_user_id, p_phone_number, now(), now())
+  on conflict (user_id) do update
+    set phone_number = excluded.phone_number,
+        verified_at = now(),
+        updated_at = now();
+
+  update public.vicpro_phone_otp_attempts
+  set status = 'verified', verified_at = now()
+  where id = p_attempt_id;
+
+  return jsonb_build_object('verified', true, 'phone_number', p_phone_number, 'verified_at', now());
+end;
+$function$;
+
+revoke all on function public.complete_vicpro_phone_verification(uuid,uuid,text) from public, anon, authenticated;
+grant execute on function public.complete_vicpro_phone_verification(uuid,uuid,text) to service_role;
