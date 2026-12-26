@@ -6,7 +6,7 @@ import VicProAdmin from './VicProAdmin';
 import VicProUpgrade from './VicProUpgrade';
 import * as tus from 'tus-js-client';
 import {jsPDF} from 'jspdf';
-import {Phone,Video,MessageCircle,Users,Search,Plus,Send,Paperclip,MoreHorizontal,LogOut,ShieldCheck,PhoneOff,Camera,Mic,Smile,FileText,Image as ImageIcon,FileVideo,X,ContactRound,Download,UserRound,MonitorUp,Eye,Settings,Trash2,Volume2,VolumeX,Pause,Play,Home,Bot,Languages,CreditCard,ThumbsUp,ThumbsDown} from 'lucide-react';
+import {Phone,Video,MessageCircle,Users,Search,Plus,Send,Paperclip,MoreHorizontal,LogOut,ShieldCheck,PhoneOff,Camera,Mic,Smile,FileText,Image as ImageIcon,FileVideo,X,ContactRound,Download,UserRound,MonitorUp,Eye,Settings,Trash2,Volume2,VolumeX,Pause,Play,Home,Bot,Languages,CreditCard,RefreshCw,ThumbsUp,ThumbsDown} from 'lucide-react';
 type PlatformConfig={maintenance_mode?:boolean;maintenance_message?:string;announcement_enabled?:boolean;announcement_message?:string;feature_flags?:Record<string,boolean>};
 type Profile={id:string;display_name:string;email:string|null;phone:string|null;avatar_url:string|null;vicpro_id?:string;preferred_language?:string|null;status?:string;about?:string|null;profile_visibility?:'public'|'contacts'|'private'};
 type Attachment={id:string;message_id:string;conversation_id:string;uploaded_by:string;bucket_id:string;object_path:string;file_name:string;mime_type:string;file_size:number;view_once?:boolean;viewed_at?:string|null;signedUrl?:string};
