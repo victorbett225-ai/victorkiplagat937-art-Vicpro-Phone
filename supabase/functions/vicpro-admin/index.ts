@@ -115,8 +115,9 @@ Deno.serve(async (request: Request) => {
     if (!rating) return jsonResponse({ error: "Choose Good or Bad feedback." }, 400);
     if (rating === "bad") {
       if (reason.length < 3) return jsonResponse({ error: "Please explain what was wrong with the AI response." }, 400);
-      // Anonymous inbox: deliberately do not store a user ID, name, email,
-      // phone number, VicPro ID, IP address, original prompt or AI transcript.
+      // The private Super Admin inbox is the permanent source of truth. Email is
+      // a notification only; a mail-provider failure never discards the report.
+      // Deliberately store no user ID, name, email, phone, VicPro ID, IP, prompt or transcript.
       const { error } = await adminClient.from("vicpro_ai_feedback_inbox").insert({
         reason,
         suggestion,
@@ -125,7 +126,55 @@ Deno.serve(async (request: Request) => {
         console.error("VicPro anonymous AI feedback could not be saved", error.message);
         return jsonResponse({ error: "VicPro could not save your AI feedback. Please try again." }, 503);
       }
-      return jsonResponse({ saved: true, anonymous: true, message: "Your feedback was sent anonymously to the VicPro AI Feedback inbox. Contact details are not included." });
+
+      const resendApiKey = Deno.env.get("RESEND_API_KEY") || "";
+      const resendFromEmail = Deno.env.get("RESEND_FROM_EMAIL") || "";
+      let emailSent = false;
+      if (resendApiKey && resendFromEmail) {
+        try {
+          const emailText = [
+            "A new anonymous VicPro AI response report was submitted.",
+            "",
+            "Reason:",
+            reason,
+            "",
+            "Optional suggestion:",
+            suggestion || "(No suggestion supplied.)",
+            "",
+            "This report is also stored in the private VicPro Super Admin AI Feedbacks inbox.",
+            "No sender name, account email, phone number, VicPro ID, original prompt or AI response transcript is included.",
+          ].join("\\n");
+          const emailResponse = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + resendApiKey,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              from: resendFromEmail,
+              to: Array.from(OWNER_EMAILS),
+              subject: "VicPro Phone — New anonymous AI feedback",
+              text: emailText,
+            }),
+          });
+          if (emailResponse.ok) {
+            emailSent = true;
+          } else {
+            console.error("VicPro feedback notification email was rejected by the mail provider", emailResponse.status);
+          }
+        } catch (emailError) {
+          console.error("VicPro feedback notification email failed", String((emailError as Error)?.message || "mail provider unavailable").slice(0, 160));
+        }
+      }
+
+      return jsonResponse({
+        saved: true,
+        anonymous: true,
+        emailSent,
+        message: emailSent
+          ? "Your report was saved to the private VicPro Super Admin inbox and an email notification was sent to both VicPro owner addresses."
+          : "Your report was saved to the private VicPro Super Admin inbox. Email notifications are not configured yet.",
+      });
     }
     const { error } = await adminClient.from("vicpro_ai_response_feedback").insert({
       user_id: user.id, rating, reason: null,

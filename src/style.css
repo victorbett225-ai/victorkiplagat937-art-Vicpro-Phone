@@ -881,3 +881,8 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
  .assistant-feedback-actions{flex-direction:column-reverse}
  .assistant-feedback-actions button{width:100%}
 }
+
+.assistant-feedback-instructions{padding:12px;border-left:4px solid #2459b5;background:#edf3ff;color:#172033!important;border-radius:6px}
+.assistant-feedback-privacy{padding:12px;border:2px solid #9c3b24;background:#fff2ed;color:#40170f!important;border-radius:6px}
+.assistant-feedback-form textarea[required]{border-left:5px solid #2459b5}
+.assistant-feedback-form button:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}
