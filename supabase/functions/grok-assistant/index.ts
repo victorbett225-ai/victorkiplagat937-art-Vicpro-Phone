@@ -166,8 +166,7 @@ Deno.serve(async (request: Request) => {
     const isSimpleConversation = /^(?:hi|hello|hey|howdy|good morning|good afternoon|good evening|how are you|what's up|thanks|thank you|ok|okay|good night)[!.?,\s]*$/i.test(normalisedUserMessage);
     const isVicProProductQuestion = /\b(?:vicpro|this app|this application|the app|the application|account settings|premium plan|subscription|support email|contact support|founder of (?:this|the) app)\b/i.test(normalisedUserMessage);
     const isCreationOrUtilityTask = /^\s*(?:write|draft|rewrite|translate|summari[sz]e|proofread|paraphrase|compose|calculate|solve|format|correct|make me|create (?:a|an|the) (?:poem|story|email|message|letter|plan|list|table))\b/i.test(normalisedUserMessage);
-    const isPublicInformationQuestion = /\b(?:who|what|when|where|why|which|whose|how many|how much|tell me about|give me information about|explain|describe|history of|story of|population of|best|top|ranking|statistics|trend|trends|news|event|events|election|president|prime minister|governor|ceo|law|regulation|school|university|company|organisation|organization|country|city|person|people|public figure)\b/i.test(normalisedUserMessage)
-      || /\?$/.test(normalisedUserMessage);
+    const isPublicInformationQuestion = /\b(?:who|what|when|where|why|which|whose|how many|how much|who is|who was|what is|what was|tell me about|tell me a story about|give me information about|facts about|information about|details about|profile of|biography of|explain|describe|history of|story of|story about|population of|best|top|ranking|statistics|trend|trends|news|event|events|election|president|prime minister|governor|ceo|law|regulation|school|university|company|organisation|organization|country|city|person|people|public figure)\b/i.test(normalisedUserMessage);
     const shouldSearchPublicInformation = webAccessEnabled && !isSimpleConversation && !isVicProProductQuestion && !isCreationOrUtilityTask && isPublicInformationQuestion;
     const sportsContext = /\b(?:epl|english premier league|premier league|football|soccer|champions league|europa league|fa cup|la liga|bundesliga|serie a|ligue 1|afcon|caf|world cup|nba|wnba|basketball|nfl|american football|rugby|cricket|tennis|formula 1|f1|motogp|baseball|volleyball|athletics)\b/i.test(latestUserMessage);
     const sportsLiveIntent = /\b(?:current|currently|latest|live|today|tonight|right now|standings?|leading|leader|top of (?:the )?(?:table|league)|fixtures?|scores?|results?|form|who\s+(?:is|are|won)|what\s+(?:is|are)\s+(?:the\s+)?score)\b/i.test(latestUserMessage) || /\b(?:epl|english premier league|premier league|champions league|europa league|fa cup|la liga|bundesliga|serie a|ligue 1|afcon|world cup|nba|wnba|nfl)\b.{0,30}\btable\b/i.test(latestUserMessage);
@@ -228,6 +227,11 @@ Deno.serve(async (request: Request) => {
         max_completion_tokens: generateFile ? 5000 : 1600,
         ...(generateFile ? { response_format: { type: "json_object" } } : {}),
         ...(includeBrowserSearch ? {
+          // GPT-OSS browser_search works, but this Groq Chat Completions route
+          // rejected citation_options:"enabled" with "model does not support citations".
+          // Disable the incompatible citation mode; browser_search still provides
+          // the retrieved web context and the prompt requests real source URLs.
+          citation_options: "disabled",
           tools: [{ type: "browser_search" }],
           ...((forceBrowserSearch || needsLiveSearch) ? { tool_choice: "required" } : {}),
           reasoning_effort: "low",
