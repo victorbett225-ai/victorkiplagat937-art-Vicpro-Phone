@@ -152,6 +152,71 @@ Deno.serve(async (request: Request) => {
     });
   }
 
+  if (action === "list-users") {
+    const query = typeof body.query === "string" ? body.query.trim().toLowerCase().slice(0, 120) : "";
+    const { data: usersResult, error: usersError } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (usersError) return jsonResponse({ error: "VicPro could not load the account list." }, 503);
+    const users = (usersResult?.users || []).slice(0, 1000);
+    const ids = users.map((item: any) => item.id);
+    const { data: profileRows, error: profileError } = ids.length
+      ? await adminClient.from("profiles").select("id,display_name").in("id", ids)
+      : { data: [], error: null };
+    if (profileError) return jsonResponse({ error: "VicPro could not load account display names." }, 503);
+    const profileNames = new Map((profileRows || []).map((item: any) => [item.id, item.display_name]));
+    const matched = users.filter((account: any) => {
+      const email = String(account.email || "").toLowerCase();
+      const displayName = String(profileNames.get(account.id) || "").toLowerCase();
+      return !query || email.includes(query) || displayName.includes(query);
+    }).slice(0, 100);
+    return jsonResponse({
+      users: matched.map((account: any) => ({
+        id: account.id,
+        email: account.email || "",
+        display_name: profileNames.get(account.id) || "VicPro user",
+        email_verified: Boolean(account.email_confirmed_at),
+        created_at: account.created_at,
+        last_sign_in_at: account.last_sign_in_at || null,
+        banned_until: account.banned_until || null,
+        is_owner: OWNER_EMAILS.has(String(account.email || "").toLowerCase()),
+        role: (account.app_metadata as any)?.role === "super_admin" ? "super_admin" : "member",
+      })),
+      returned: Math.min(matched.length, 100),
+      total_matches: matched.length,
+    });
+  }
+
+  if (action === "set-user-access") {
+    const targetId = typeof body.user_id === "string" ? body.user_id : "";
+    const operation = body.operation === "suspend" ? "suspend" : body.operation === "restore" ? "restore" : "";
+    if (!targetId || !operation) return jsonResponse({ error: "Choose an account and a valid access action." }, 400);
+    const { data: targetResult, error: targetError } = await adminClient.auth.admin.getUserById(targetId);
+    const target = targetResult?.user;
+    if (targetError || !target) return jsonResponse({ error: "That VicPro account could not be found." }, 404);
+    const targetEmail = String(target.email || "").trim().toLowerCase();
+    if (OWNER_EMAILS.has(targetEmail) || (target.app_metadata as any)?.role === "super_admin") {
+      return jsonResponse({ error: "Approved VicPro Super Admin owner accounts cannot be suspended or restricted from this user manager." }, 403);
+    }
+    const update = await adminClient.auth.admin.updateUserById(targetId, {
+      ban_duration: operation === "suspend" ? "876000h" : "none",
+    });
+    if (update.error) return jsonResponse({ error: "VicPro could not update this account's sign-in access." }, 503);
+    await adminClient.from("vicpro_admin_audit_log").insert({
+      admin_user_id: user.id,
+      action: operation === "suspend" ? "suspend_user_account" : "restore_user_account",
+      details: { target_user_id: targetId, target_email: targetEmail },
+    });
+    return jsonResponse({
+      saved: true,
+      user_id: targetId,
+      operation,
+      banned_until: update.data.user?.banned_until || null,
+      message: operation === "suspend"
+        ? "This account is suspended from new sign-ins and session refreshes."
+        : "This account's sign-in suspension has been removed.",
+      existing_sessions_note: "An access token that was issued before suspension can remain valid until it expires.",
+    });
+  }
+
   if (action === "save-settings") {
     const limitsEnabled = body.limits_enabled === true;
     const assistantLimit = asInteger(body.free_assistant_daily_limit, 20, 0, 100000);
