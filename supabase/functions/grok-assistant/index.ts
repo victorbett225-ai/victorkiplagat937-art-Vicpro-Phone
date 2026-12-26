@@ -112,6 +112,25 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ code: "AI_LIMIT_SERVICE_UNAVAILABLE", error: "VicPro AI usage controls are not configured yet. Please contact the app administrator." }, 503);
     }
     serviceClient = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: platformSettings, error: platformSettingsError } = await serviceClient
+      .from("vicpro_platform_settings")
+      .select("maintenance_mode,maintenance_message,feature_flags")
+      .eq("id", "global").maybeSingle();
+    if (platformSettingsError) {
+      return jsonResponse({ error: "VicPro could not verify current feature availability. Please try again shortly." }, 503);
+    }
+    const featureFlags = platformSettings?.feature_flags || {};
+    const isOwner = ["victorbett225@gmail.com","vicprophone@outlook.com"].includes(String(userData.user.email || "").toLowerCase())
+      && Boolean(userData.user.email_confirmed_at);
+    if (platformSettings?.maintenance_mode === true && !isOwner) {
+      return jsonResponse({ code: "VICPRO_MAINTENANCE", error: platformSettings.maintenance_message || "VicPro Phone is temporarily undergoing maintenance. Please try again shortly." }, 503);
+    }
+    if (visualImage && featureFlags.ai_describer === false) {
+      return jsonResponse({ code: "AI_FEATURE_DISABLED", error: "VicPro AI Describer is temporarily unavailable. Please try again later." }, 503);
+    }
+    if (!visualImage && featureFlags.ai_assistant === false) {
+      return jsonResponse({ code: "AI_FEATURE_DISABLED", error: "VicPro AI Assistant is temporarily unavailable. Please try again later." }, 503);
+    }
     const feature = visualImage ? "describer" : "assistant";
     const { data: quota, error: quotaError } = await serviceClient.rpc("reserve_vicpro_ai_request", {
       p_user_id: userData.user.id,
@@ -147,6 +166,10 @@ Deno.serve(async (request: Request) => {
     const sportsLiveIntent = /\b(?:current|currently|latest|live|today|tonight|right now|standings?|leading|leader|top of (?:the )?(?:table|league)|fixtures?|scores?|results?|form|who\s+(?:is|are|won)|what\s+(?:is|are)\s+(?:the\s+)?score)\b/i.test(latestUserMessage) || /\b(?:epl|english premier league|premier league|champions league|europa league|fa cup|la liga|bundesliga|serie a|ligue 1|afcon|world cup|nba|wnba|nfl)\b.{0,30}\btable\b/i.test(latestUserMessage);
     const needsLiveSearch = /\b(latest|breaking news|today(?:'s)? news|weather|current(?:ly)?(?: status| time| date| price| exchange rate| law| regulation| schedule| president| prime minister| governor| ceo| office holder)?|today's date|who (?:is|are) (?:the )?(?:current )?(?:president|prime minister|governor|ceo)|(?:president|prime minister|governor|ceo) of [\w -]+|recent (?:news|updates|developments)|newest|most recent|this week|this month|up[- ]to[- ]date|right now)\b/i.test(latestUserMessage) || (sportsContext && sportsLiveIntent);
     const useBrowserSearch = !visualImage && !generateFile && (autoWebSearch || explicitSearch || needsLiveSearch);
+    if (useBrowserSearch && featureFlags.web_search === false) {
+      await releaseReservation();
+      return jsonResponse({ code: "AI_WEB_SEARCH_DISABLED", error: "VicPro AI web search is currently disabled by the app administrator. Other AI features may still be available." }, 503);
+    }
     const forceBrowserSearch = !generateFile && (autoWebSearch || explicitSearch || needsLiveSearch);
     const kenyaDateTime = new Intl.DateTimeFormat("en-KE", { dateStyle: "full", timeStyle: "long", timeZone: "Africa/Nairobi" }).format(new Date());
     const webSearchInstruction = autoWebSearch
