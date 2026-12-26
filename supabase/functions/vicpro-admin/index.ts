@@ -72,6 +72,17 @@ Deno.serve(async (request: Request) => {
     if (error) return jsonResponse({ error: "Subscription plans are temporarily unavailable." }, 503);
     return jsonResponse({ plans: data || [] });
   }
+  if (action === "my-payment-status") {
+    const paymentId = typeof body.payment_id === "string" ? body.payment_id : "";
+    if (!paymentId) return jsonResponse({ error: "A payment reference is required." }, 400);
+    const { data: payment, error } = await adminClient.from("vicpro_payment_attempts")
+      .select("id,status,amount_kes,paid_at,result_description,created_at")
+      .eq("id", paymentId).eq("user_id", user.id).maybeSingle();
+    if (error) return jsonResponse({ error: "VicPro could not check this payment yet." }, 503);
+    if (!payment) return jsonResponse({ error: "This payment reference does not belong to your account." }, 404);
+    return jsonResponse({ payment });
+  }
+
   if (action === "my-subscription") {
     const { data, error } = await adminClient.from("vicpro_user_subscriptions")
       .select("id,status,starts_at,expires_at,plan:vicpro_subscription_plans(code,display_name,assistant_daily_limit,describer_daily_limit,describer_enabled)")
