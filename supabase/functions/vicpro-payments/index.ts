@@ -162,6 +162,18 @@ Deno.serve(async (request: Request) => {
   const phone = normaliseKenyanPhone(typeof body.phone_number === "string" ? body.phone_number : "");
   if (!planId || !phone) return jsonResponse({ error: "Choose a subscription and enter a valid Kenyan M-Pesa phone number." }, 400);
 
+  // Keep repeated taps or scripted requests from flooding a customer's phone.
+  const recentCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const { count: recentPrompts, error: rateLimitError } = await service.from("vicpro_payment_attempts")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userData.user.id)
+    .in("status", ["created", "stk_pending"])
+    .gt("created_at", recentCutoff);
+  if (rateLimitError) return jsonResponse({ error: "VicPro could not check recent payment requests. Please try again shortly." }, 503);
+  if ((recentPrompts || 0) >= 2) {
+    return jsonResponse({ error: "A payment prompt was recently requested. Check your phone and wait before requesting another prompt." }, 429);
+  }
+
   const { data: plan, error: planError } = await service.from("vicpro_subscription_plans")
     .select("id,code,display_name,price_kes,duration_days,enabled")
     .eq("id", planId).eq("enabled", true).not("price_kes", "is", null).single();
