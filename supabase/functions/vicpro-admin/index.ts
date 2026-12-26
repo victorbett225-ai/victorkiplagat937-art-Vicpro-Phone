@@ -36,6 +36,77 @@ function stripFeedbackContactDetails(value: unknown, maxLength = 2000): string {
     .slice(0, maxLength);
 }
 
+async function findOrCreateSupportConversation(adminClient: any, reporterId: string): Promise<{ conversationId: string; ownerId: string }> {
+  const { data: userResult, error: userError } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  if (userError) throw new Error("VicPro could not look up its support account.");
+  const allUsers = userResult?.users || [];
+  const owner = allUsers.find((candidate: any) =>
+    String(candidate.email || "").trim().toLowerCase() === PRIMARY_OWNER_EMAIL && candidate.id !== reporterId
+  ) || allUsers.find((candidate: any) =>
+    OWNER_EMAILS.has(String(candidate.email || "").trim().toLowerCase()) && candidate.id !== reporterId
+  );
+  if (!owner?.id) throw new Error("A separate VicPro support account is not available for this acknowledgement.");
+
+  const { data: reporterMemberships, error: reporterMembershipError } = await adminClient
+    .from("conversation_members").select("conversation_id").eq("user_id", reporterId);
+  if (reporterMembershipError) throw new Error("VicPro could not find the support conversation.");
+  const candidateIds = Array.from(new Set((reporterMemberships || []).map((row: any) => row.conversation_id).filter(Boolean)));
+  if (candidateIds.length) {
+    const { data: directChats, error: directError } = await adminClient
+      .from("conversations").select("id").in("id", candidateIds).eq("is_group", false);
+    if (directError) throw new Error("VicPro could not check its support conversation.");
+    const directIds = (directChats || []).map((row: any) => row.id);
+    if (directIds.length) {
+      const { data: memberships, error: membershipError } = await adminClient
+        .from("conversation_members").select("conversation_id,user_id")
+        .in("conversation_id", directIds).in("user_id", [reporterId, owner.id]);
+      if (membershipError) throw new Error("VicPro could not check support conversation membership.");
+      const memberSets = new Map<string, Set<string>>();
+      for (const row of memberships || []) {
+        if (!memberSets.has(row.conversation_id)) memberSets.set(row.conversation_id, new Set());
+        memberSets.get(row.conversation_id)!.add(row.user_id);
+      }
+      for (const [conversationId, members] of memberSets) {
+        if (members.has(reporterId) && members.has(owner.id)) return { conversationId, ownerId: owner.id };
+      }
+    }
+  }
+
+  const { data: conversation, error: conversationError } = await adminClient
+    .from("conversations")
+    .insert({ title: "VicPro Support", created_by: owner.id, is_group: false })
+    .select("id").single();
+  if (conversationError || !conversation?.id) throw new Error("VicPro could not create the private support conversation.");
+  const { error: addMembersError } = await adminClient.from("conversation_members").insert([
+    { conversation_id: conversation.id, user_id: owner.id },
+    { conversation_id: conversation.id, user_id: reporterId },
+  ]);
+  if (addMembersError) {
+    await adminClient.from("conversations").delete().eq("id", conversation.id);
+    throw new Error("VicPro could not add the reporter to the private support conversation.");
+  }
+  return { conversationId: conversation.id, ownerId: owner.id };
+}
+
+async function sendSupportInboxMessage(adminClient: any, reporterId: string, body: string) {
+  const { conversationId, ownerId } = await findOrCreateSupportConversation(adminClient, reporterId);
+  const { data: message, error: messageError } = await adminClient.from("messages").insert({
+    conversation_id: conversationId,
+    sender_id: ownerId,
+    body,
+    message_type: "message",
+  }).select("id").single();
+  if (messageError || !message?.id) throw new Error("VicPro could not deliver the message to the user inbox.");
+  const { error: receiptError } = await adminClient.from("message_receipts").insert({
+    message_id: message.id,
+    conversation_id: conversationId,
+    recipient_id: reporterId,
+  });
+  if (receiptError) console.error("VicPro support message was delivered but its delivery receipt could not be created.");
+  await adminClient.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
+  return { conversationId, messageId: message.id };
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
@@ -115,16 +186,28 @@ Deno.serve(async (request: Request) => {
     if (!rating) return jsonResponse({ error: "Choose Good or Bad feedback." }, 400);
     if (rating === "bad") {
       if (reason.length < 3) return jsonResponse({ error: "Please explain what was wrong with the AI response." }, 400);
-      // The private Super Admin inbox is the permanent source of truth. Email is
-      // a notification only; a mail-provider failure never discards the report.
-      // Deliberately store no user ID, name, email, phone, VicPro ID, IP, prompt or transcript.
-      const { error } = await adminClient.from("vicpro_ai_feedback_inbox").insert({
+      // The report stays in the private Super Admin inbox. The UUID is private
+      // routing data used only for delivering acknowledgement and owner replies.
+      const { data: savedReport, error } = await adminClient.from("vicpro_ai_feedback_inbox").insert({
         reason,
         suggestion,
-      });
-      if (error) {
-        console.error("VicPro anonymous AI feedback could not be saved", error.message);
+        user_id: user.id,
+      }).select("id").single();
+      if (error || !savedReport?.id) {
+        console.error("VicPro AI feedback could not be saved", error?.message || "No report ID returned.");
         return jsonResponse({ error: "VicPro could not save your AI feedback. Please try again." }, 503);
+      }
+
+      let acknowledgementSent = false;
+      try {
+        await sendSupportInboxMessage(
+          adminClient,
+          user.id,
+          "Thank you for your feedback. VicPro has received your report. We will review the problem and work on addressing it soon. You can reply to this message if you need to add more information."
+        );
+        acknowledgementSent = true;
+      } catch (ackError) {
+        console.error("VicPro feedback acknowledgement could not be delivered", String((ackError as Error)?.message || "message delivery failed").slice(0, 180));
       }
 
       const resendApiKey = Deno.env.get("RESEND_API_KEY") || "";
@@ -133,7 +216,7 @@ Deno.serve(async (request: Request) => {
       if (resendApiKey && resendFromEmail) {
         try {
           const emailText = [
-            "A new anonymous VicPro AI response report was submitted.",
+            "A new VicPro AI response report was submitted.",
             "",
             "Reason:",
             reason,
@@ -142,7 +225,7 @@ Deno.serve(async (request: Request) => {
             suggestion || "(No suggestion supplied.)",
             "",
             "This report is also stored in the private VicPro Super Admin AI Feedbacks inbox.",
-            "No sender name, account email, phone number, VicPro ID, original prompt or AI response transcript is included.",
+            "The reporter's identity is not included in this notification.",
           ].join("\\n");
           const emailResponse = await fetch("https://api.resend.com/emails", {
             method: "POST",
@@ -169,11 +252,11 @@ Deno.serve(async (request: Request) => {
 
       return jsonResponse({
         saved: true,
-        anonymous: true,
+        acknowledgementSent,
         emailSent,
-        message: emailSent
-          ? "Your report was saved to the private VicPro Super Admin inbox and an email notification was sent to both VicPro owner addresses."
-          : "Your report was saved to the private VicPro Super Admin inbox. Email notifications are not configured yet.",
+        message: acknowledgementSent
+          ? "Your report was saved to the private VicPro Super Admin AI Feedbacks inbox, and an acknowledgement was sent to your VicPro message inbox."
+          : "Your report was saved to the private VicPro Super Admin AI Feedbacks inbox, but the acknowledgement could not be delivered to your VicPro message inbox yet.",
       });
     }
     const { error } = await adminClient.from("vicpro_ai_response_feedback").insert({
@@ -229,7 +312,7 @@ Deno.serve(async (request: Request) => {
 
   if (action === "list-ai-feedbacks") {
     const { data, error } = await adminClient.from("vicpro_ai_feedback_inbox")
-      .select("id,reason,suggestion,created_at,read_at")
+      .select("id,reason,suggestion,created_at,read_at,user_id")
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) return jsonResponse({ error: "VicPro could not load the anonymous AI feedback inbox." }, 503);
@@ -241,6 +324,7 @@ Deno.serve(async (request: Request) => {
         suggestion: item.suggestion || "",
         created_at: item.created_at,
         read_at: item.read_at,
+        can_reply: Boolean(item.user_id),
       })),
       returned: (data || []).length,
     });
@@ -257,6 +341,41 @@ Deno.serve(async (request: Request) => {
       .maybeSingle();
     if (error) return jsonResponse({ error: "VicPro could not update this feedback status." }, 503);
     return jsonResponse({ saved: true, feedback: data || null });
+  }
+
+  if (action === "reply-ai-feedback") {
+    const feedbackId = typeof body.feedback_id === "string" ? body.feedback_id.trim() : "";
+    const message = typeof body.message === "string" ? body.message.trim().slice(0, 2000) : "";
+    if (!feedbackId || !message) return jsonResponse({ error: "Choose a feedback message and enter a reply." }, 400);
+    const { data: report, error: reportError } = await adminClient.from("vicpro_ai_feedback_inbox")
+      .select("id,user_id").eq("id", feedbackId).maybeSingle();
+    if (reportError) return jsonResponse({ error: "VicPro could not open this feedback message." }, 503);
+    if (!report) return jsonResponse({ error: "This feedback message no longer exists." }, 404);
+    if (!report.user_id) return jsonResponse({ error: "This older report has no private account route, so VicPro cannot send a reply to its reporter." }, 409);
+    try {
+      await sendSupportInboxMessage(adminClient, report.user_id, message);
+      await adminClient.from("vicpro_ai_feedback_inbox").update({ read_at: new Date().toISOString() }).eq("id", feedbackId).is("read_at", null);
+      return jsonResponse({ sent: true });
+    } catch (replyError) {
+      console.error("VicPro owner reply could not be delivered", String((replyError as Error)?.message || "message delivery failed").slice(0, 180));
+      return jsonResponse({ error: "VicPro could not deliver this reply to the user's message inbox." }, 503);
+    }
+  }
+
+  if (action === "delete-ai-feedback") {
+    const feedbackId = typeof body.feedback_id === "string" ? body.feedback_id.trim() : "";
+    if (!feedbackId || feedbackId.length > 64) return jsonResponse({ error: "Choose a feedback message to delete." }, 400);
+    const { data, error } = await adminClient.from("vicpro_ai_feedback_inbox")
+      .delete().eq("id", feedbackId).select("id");
+    if (error) return jsonResponse({ error: "VicPro could not delete this feedback message." }, 503);
+    return jsonResponse({ deleted: Boolean(data?.length) });
+  }
+
+  if (action === "delete-all-ai-feedbacks") {
+    const { data, error } = await adminClient.from("vicpro_ai_feedback_inbox")
+      .delete().gte("created_at", "1970-01-01T00:00:00.000Z").select("id");
+    if (error) return jsonResponse({ error: "VicPro could not delete the AI feedback inbox." }, 503);
+    return jsonResponse({ deleted: true, count: (data || []).length });
   }
 
   if (action === "get-settings") {
