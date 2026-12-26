@@ -13,12 +13,14 @@ const corsHeaders = {
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
-function normaliseKenyanPhone(value: string) {
-  const digits = value.replace(/\D/g, "");
-  let normalized = digits;
-  if (normalized.startsWith("0") && normalized.length === 10) normalized = "254" + normalized.slice(1);
-  if ((normalized.startsWith("7") || normalized.startsWith("1")) && normalized.length === 9) normalized = "254" + normalized;
-  return /^254[17]\d{8}$/.test(normalized) ? "+" + normalized : "";
+function normalisePhone(value: string) {
+  const trimmed = value.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.startsWith("254") && digits.length === 12 && /^254[17]\d{8}$/.test(digits)) return "+" + digits;
+  if (digits.startsWith("0") && digits.length === 10 && /^[017]/.test(digits)) return "+254" + digits.slice(1);
+  if (digits.length === 9 && /^[17]/.test(digits)) return "+254" + digits;
+  if (trimmed.startsWith("+") && digits.length >= 8 && digits.length <= 15 && digits[0] !== "0") return "+" + digits;
+  return "";
 }
 function bytesToHex(bytes: Uint8Array) {
   return Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
@@ -91,19 +93,30 @@ Deno.serve(async (request: Request) => {
   }
 
   if (body.action === "start") {
-    const phone = normaliseKenyanPhone(typeof body.phone_number === "string" ? body.phone_number : "");
+    const phone = normalisePhone(typeof body.phone_number === "string" ? body.phone_number : "");
     if (!phone) return jsonResponse({ error: "Enter a valid Kenyan mobile number, for example +254712345678." }, 400);
 
     const { data: existing } = await service.from("vicpro_verified_phone_numbers")
       .select("phone_number").eq("user_id", userId).maybeSingle();
     if (existing?.phone_number === phone) return jsonResponse({ already_verified: true, verified: true, phone_number: phone });
 
+    const { data: claimed } = await service.from("vicpro_verified_phone_numbers")
+      .select("user_id").eq("phone_number", phone).maybeSingle();
+    if (claimed && claimed.user_id !== userId) {
+      return jsonResponse({ error: "This phone number is already verified by another VicPro account." }, 409);
+    }
+
     const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-    const { count, error: rateError } = await service.from("vicpro_phone_otp_attempts")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId).eq("phone_number", phone).gt("created_at", since);
-    if (rateError) return jsonResponse({ error: "VicPro could not check recent verification requests. Please try again." }, 503);
-    if ((count || 0) >= 2) return jsonResponse({ error: "Too many verification messages were requested. Wait 15 minutes before trying again." }, 429);
+    const [accountRate, phoneRate] = await Promise.all([
+      service.from("vicpro_phone_otp_attempts").select("id", { count: "exact", head: true })
+        .eq("user_id", userId).eq("phone_number", phone).gt("created_at", since),
+      service.from("vicpro_phone_otp_attempts").select("id", { count: "exact", head: true })
+        .eq("phone_number", phone).gt("created_at", since),
+    ]);
+    if (accountRate.error || phoneRate.error) return jsonResponse({ error: "VicPro could not check recent verification requests. Please try again." }, 503);
+    if ((accountRate.count || 0) >= 2 || (phoneRate.count || 0) >= 3) {
+      return jsonResponse({ error: "Too many verification messages were requested for this account or phone number. Wait 15 minutes before trying again." }, 429);
+    }
 
     const attemptId = crypto.randomUUID();
     const code = randomCode();
