@@ -8,6 +8,11 @@ const corsHeaders = {
   "Cache-Control": "no-store",
 };
 const OWNER_EMAILS = new Set(["victorbett225@gmail.com", "vicprophone@outlook.com"]);
+const PRIMARY_OWNER_EMAIL = "victorbett225@gmail.com";
+const OWNER_ROLE_BY_EMAIL = new Map<string, "primary_owner" | "super_admin">([
+  ["victorbett225@gmail.com", "primary_owner"],
+  ["vicprophone@outlook.com", "super_admin"],
+]);
 // Keep paid SMS verification disabled until the owner explicitly approves its release.
 const PHONE_OTP_RELEASED = false;
 // Keep production payments unavailable until the owner explicitly approves the release.
@@ -42,6 +47,8 @@ Deno.serve(async (request: Request) => {
   if (userError || !userData.user) return jsonResponse({ error: "Your VicPro sign-in has expired. Sign in again." }, 401);
   const user = userData.user;
   const callerEmail = (user.email || "").trim().toLowerCase();
+  const callerAdminRole = OWNER_ROLE_BY_EMAIL.get(callerEmail) || null;
+  const isPrimaryOwner = callerEmail === PRIMARY_OWNER_EMAIL && Boolean(user.email_confirmed_at);
   const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
   const body = await request.json().catch(() => null);
@@ -61,14 +68,16 @@ Deno.serve(async (request: Request) => {
       announcement_message: data.announcement_message,
       feature_flags: data.feature_flags || {},
       isSuperAdmin: OWNER_EMAILS.has(callerEmail) && Boolean(user.email_confirmed_at),
+      adminRole: callerAdminRole,
+      isPrimaryOwner,
     });
   }
 
   // These public, authenticated actions never return private admin configuration.
   if (action === "public-plans") {
     const { data, error } = await adminClient.from("vicpro_subscription_plans")
-      .select("id,code,display_name,duration_days,price_kes,assistant_daily_limit,describer_daily_limit,describer_enabled")
-      .eq("enabled", true).not("price_kes", "is", null).order("sort_order");
+      .select("id,code,display_name,duration_days,price_kes,assistant_daily_limit,describer_daily_limit,describer_enabled,enabled")
+      .order("sort_order");
     if (error) return jsonResponse({ error: "Subscription plans are temporarily unavailable." }, 503);
     return jsonResponse({ plans: data || [] });
   }
@@ -115,12 +124,24 @@ Deno.serve(async (request: Request) => {
     const email = (account.email || "").trim().toLowerCase();
     if (!OWNER_EMAILS.has(email)) continue;
     const verified = Boolean(account.email_confirmed_at);
-    if (verified && (account.app_metadata as any)?.role !== "super_admin") {
-      const metadata = { ...(account.app_metadata || {}), role: "super_admin", vicpro_owner: true };
+    const expectedRole = OWNER_ROLE_BY_EMAIL.get(email) || "super_admin";
+    if (verified && ((account.app_metadata as any)?.role !== expectedRole
+      || (account.app_metadata as any)?.vicpro_owner !== (expectedRole === "primary_owner")
+      || (account.app_metadata as any)?.vicpro_super_admin !== (expectedRole === "super_admin"))) {
+      const metadata = {
+        ...(account.app_metadata || {}),
+        role: expectedRole,
+        vicpro_owner: expectedRole === "primary_owner",
+        vicpro_super_admin: expectedRole === "super_admin",
+      };
       const update = await adminClient.auth.admin.updateUserById(account.id, { app_metadata: metadata });
-      if (update.error) console.error("VicPro owner role bootstrap failed for an allowlisted account.");
+      if (update.error) console.error("VicPro approved administrator role bootstrap failed for an allowlisted account.");
     }
-    ownerStatuses.push({ email, registered: true, email_verified: verified, role: verified ? "super_admin" : "pending_verification" });
+    ownerStatuses.push({
+      email, registered: true, email_verified: verified,
+      role: verified ? expectedRole : "pending_verification",
+      is_primary_owner: expectedRole === "primary_owner",
+    });
   }
   for (const email of OWNER_EMAILS) {
     if (!ownerStatuses.some((item) => item.email === email)) ownerStatuses.push({ email, registered: false, email_verified: false, role: "not_registered" });
@@ -132,7 +153,7 @@ Deno.serve(async (request: Request) => {
   });
 
   if (action === "bootstrap" || action === "status") {
-    return jsonResponse({ isSuperAdmin: true, role: "super_admin", owners: ownerStatuses });
+    return jsonResponse({ isSuperAdmin: true, role: callerAdminRole, adminRole: callerAdminRole, isPrimaryOwner, canManageBilling: isPrimaryOwner, owners: ownerStatuses });
   }
 
   if (action === "get-settings") {
@@ -154,7 +175,7 @@ Deno.serve(async (request: Request) => {
       && Boolean(Deno.env.get("AFRICASTALKING_USERNAME"))
       && (Deno.env.get("VICPRO_OTP_SECRET") || "").length >= 32;
     return jsonResponse({
-      isSuperAdmin: true, role: "super_admin", settings, plans: plans || [], platform, owners: ownerStatuses,
+      isSuperAdmin: true, role: callerAdminRole, adminRole: callerAdminRole, isPrimaryOwner, canManageBilling: isPrimaryOwner, settings, plans: plans || [], platform, owners: ownerStatuses,
       integrations: {
         mpesa: { ready: mpesaReady, status: mpesaReady ? "configured" : "not_configured", live_prompts_enabled: mpesaReady },
         phone_verification: { ready: smsReady, status: smsReady ? "configured" : "not_configured" },
@@ -188,8 +209,8 @@ Deno.serve(async (request: Request) => {
         created_at: account.created_at,
         last_sign_in_at: account.last_sign_in_at || null,
         banned_until: account.banned_until || null,
-        is_owner: OWNER_EMAILS.has(String(account.email || "").toLowerCase()),
-        role: (account.app_metadata as any)?.role === "super_admin" ? "super_admin" : "member",
+        is_owner: String(account.email || "").trim().toLowerCase() === PRIMARY_OWNER_EMAIL,
+        role: OWNER_ROLE_BY_EMAIL.get(String(account.email || "").trim().toLowerCase()) || String((account.app_metadata as any)?.role || "member"),
       })),
       returned: Math.min(matched.length, 100),
       total_matches: matched.length,
@@ -229,6 +250,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "save-settings") {
+    if (!isPrimaryOwner) return jsonResponse({ error: "Only the primary VicPro owner can change global AI allowances." }, 403);
     const limitsEnabled = body.limits_enabled === true;
     const assistantLimit = asInteger(body.free_assistant_daily_limit, 20, 0, 100000);
     const describerLimit = asInteger(body.free_describer_daily_limit, 5, 0, 100000);
@@ -283,6 +305,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "save-plan") {
+    if (!isPrimaryOwner) return jsonResponse({ error: "Only the primary VicPro owner can set subscription prices and paid allowances." }, 403);
     const code = typeof body.code === "string" ? body.code : "";
     if (!Object.prototype.hasOwnProperty.call(PLAN_DURATIONS, code)) return jsonResponse({ error: "Choose a valid subscription duration." }, 400);
     const price = Number(body.price_kes);
