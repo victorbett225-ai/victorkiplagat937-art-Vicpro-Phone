@@ -61,3 +61,16 @@
 .vicpro-admin-feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .vicpro-admin-feature-grid .vicpro-admin-check{justify-content:flex-start;margin:0}
 @media(max-width:720px){.vicpro-admin-feature-grid{grid-template-columns:1fr}}
+
+.vicpro-user-search{display:grid;gap:8px}
+.vicpro-user-search label{font-size:13px;font-weight:600}
+.vicpro-user-search-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.vicpro-user-search-row input{flex:1;min-width:220px}
+.vicpro-user-list{display:grid;gap:10px}
+.vicpro-user-row{display:flex;align-items:flex-start;gap:12px;padding:13px;border:1px solid #354666;border-radius:10px;background:#121e34}
+.vicpro-user-row>svg{width:20px;height:20px;flex-shrink:0}
+.vicpro-user-details{display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere}
+.vicpro-user-details span,.vicpro-user-details small{font-size:12px;color:#b3c1d8;line-height:1.45}
+.vicpro-user-row>button{flex-shrink:0}
+.vicpro-user-row .danger-action{padding:9px 12px;border:1px solid #9a525b;border-radius:8px;background:#47232b;color:#ffdde1}
+@media(max-width:720px){.vicpro-user-row{flex-wrap:wrap}.vicpro-user-row>button{width:100%}.vicpro-user-search-row{display:grid;grid-template-columns:1fr}.vicpro-user-search-row button{width:100%}}
