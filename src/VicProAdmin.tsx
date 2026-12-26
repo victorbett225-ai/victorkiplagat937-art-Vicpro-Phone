@@ -20,6 +20,11 @@ type Integrations = {
   phone_verification: { ready: boolean; status: string };
   timezone: string;
 };
+type PlatformSettings = {
+  maintenance_mode: boolean; maintenance_message: string;
+  announcement_enabled: boolean; announcement_message: string;
+  feature_flags: Record<string, boolean>;
+};
 type Props = { client: SupabaseClient; onClose: () => void };
 
 function errorText(error: any, fallback: string) {
@@ -27,8 +32,9 @@ function errorText(error: any, fallback: string) {
 }
 
 export default function VicProAdmin({ client, onClose }: Props) {
-  const [section, setSection] = useState<"ai" | "plans" | "payments" | "owners">("ai");
+  const [section, setSection] = useState<"ai" | "platform" | "plans" | "payments" | "owners">("ai");
   const [settings, setSettings] = useState<AdminSettings | null>(null);
+  const [platform, setPlatform] = useState<PlatformSettings | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [owners, setOwners] = useState<Owner[]>([]);
   const [integrations, setIntegrations] = useState<Integrations | null>(null);
@@ -52,6 +58,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
       setLoading(false); return;
     }
     setSettings(data.settings);
+    setPlatform(data.platform || null);
     setPlans(Array.isArray(data.plans) ? data.plans : []);
     setOwners(Array.isArray(data.owners) ? data.owners : []);
     setIntegrations(data.integrations || null);
@@ -77,6 +84,25 @@ export default function VicProAdmin({ client, onClose }: Props) {
     setNotice("AI limits saved. The server will enforce the new limits for all accounts.");
   }
 
+  async function savePlatform() {
+    if (!platform) return;
+    setSaving(true); setError(""); setNotice("");
+    const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
+      body: {
+        action: "save-platform-settings",
+        maintenance_mode: platform.maintenance_mode,
+        maintenance_message: platform.maintenance_message,
+        announcement_enabled: platform.announcement_enabled,
+        announcement_message: platform.announcement_message,
+        feature_flags: platform.feature_flags,
+      },
+    });
+    setSaving(false);
+    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not save platform settings.")); return; }
+    setPlatform(data.platform);
+    setNotice("Platform settings saved. Changes will be applied to signed-in users as they refresh VicPro.");
+  }
+
   function updatePlan(code: Plan["code"], patch: Partial<Plan>) {
     setPlans(current => current.map(plan => plan.code === code ? { ...plan, ...patch } : plan));
   }
@@ -99,6 +125,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
 
   const sections = [
     { id: "ai" as const, label: "AI limits", icon: Bot },
+    { id: "platform" as const, label: "Platform controls", icon: Settings },
     { id: "plans" as const, label: "Subscription plans", icon: CreditCard },
     { id: "payments" as const, label: "Payments and verification", icon: Settings },
     { id: "owners" as const, label: "Owner accounts", icon: Users },
@@ -140,6 +167,44 @@ export default function VicProAdmin({ client, onClose }: Props) {
         </div>
         <div className="vicpro-admin-note"><b>Midnight reset</b><span>Daily allowance date: Africa/Nairobi. Reset happens at 00:00 EAT, not according to the user's device clock.</span></div>
         <button type="button" className="primary" disabled={saving} onClick={() => void saveSettings()}><Save aria-hidden="true" /> {saving ? "Saving…" : "Save AI limits"}</button>
+      </div>}
+
+      {section === "platform" && platform && <div className="vicpro-admin-section">
+        <h4>Platform controls</h4>
+        <p className="muted">Manage service availability, announcements and feature switches. All switches are enforced through server or application checks; they do not change user accounts or delete data.</p>
+        <label className="vicpro-admin-toggle">
+          <span><b>Maintenance mode</b><small>When enabled, ordinary members see your maintenance notice and cannot use VicPro. Super Admin owners retain access.</small></span>
+          <input type="checkbox" checked={platform.maintenance_mode} onChange={event => setPlatform({ ...platform, maintenance_mode: event.target.checked })} />
+        </label>
+        <label>Maintenance message
+          <textarea rows={3} maxLength={1000} value={platform.maintenance_message} onChange={event => setPlatform({ ...platform, maintenance_message: event.target.value })} />
+        </label>
+        <label className="vicpro-admin-toggle">
+          <span><b>Service announcement</b><small>Show an announcement banner to signed-in members.</small></span>
+          <input type="checkbox" checked={platform.announcement_enabled} onChange={event => setPlatform({ ...platform, announcement_enabled: event.target.checked })} />
+        </label>
+        <label>Announcement message
+          <textarea rows={3} maxLength={1000} value={platform.announcement_message} onChange={event => setPlatform({ ...platform, announcement_message: event.target.value })} />
+        </label>
+        <h4>Feature availability</h4>
+        <div className="vicpro-admin-feature-grid">
+          {([
+            ["ai_assistant","VicPro AI Assistant"],
+            ["ai_describer","AI Describer (camera and screen descriptions)"],
+            ["voice_calls","Internet voice calls"],
+            ["video_calls","Internet video calls"],
+            ["attachments","Message attachments"],
+            ["groups","Group conversations"],
+            ["web_search","AI web search"],
+            ["phone_verification","Optional phone verification"],
+          ] as [string,string][]).map(([key,label]) => <label className="vicpro-admin-check" key={key}>
+            <input type="checkbox" checked={platform.feature_flags?.[key] !== false} onChange={event => setPlatform({
+              ...platform, feature_flags: { ...(platform.feature_flags || {}), [key]: event.target.checked }
+            })} /> {label}
+          </label>)}
+        </div>
+        <div className="vicpro-admin-note"><b>Safety note</b><span>Phone verification remains separately inactive until its SMS release is approved. M-Pesa prompts remain blocked by their own release lock. Turning on a feature here does not activate an external paid provider.</span></div>
+        <button type="button" className="primary" disabled={saving} onClick={() => void savePlatform()}><Save aria-hidden="true" /> {saving ? "Saving…" : "Save platform controls"}</button>
       </div>}
 
       {section === "plans" && <div className="vicpro-admin-section">
