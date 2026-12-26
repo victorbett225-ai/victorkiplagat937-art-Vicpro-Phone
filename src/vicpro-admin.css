@@ -1,0 +1,46 @@
+.vicpro-admin-panel,.vicpro-upgrade-panel{width:min(100%,1040px);max-height:calc(100vh - 40px);overflow:auto;margin:0 auto;padding:22px;background:var(--panel,#101a30);color:var(--text,#e7edf9);border:1px solid var(--border,#2a3854);border-radius:14px;display:flex;flex-direction:column;gap:16px}
+.vicpro-admin-heading,.vicpro-admin-title-row,.vicpro-plan-admin-head,.vicpro-integration-title,.vicpro-owner-row,.vicpro-admin-footer{display:flex;align-items:center;gap:14px}
+.vicpro-admin-heading{justify-content:space-between;flex-wrap:wrap}
+.vicpro-admin-title-row{min-width:0}
+.vicpro-admin-icon{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#243457;color:#d8e2ff;flex-shrink:0}
+.vicpro-admin-icon svg{width:24px;height:24px}
+.vicpro-admin-heading h3,.vicpro-upgrade-heading h3{margin:0 0 5px;font-size:20px}
+.vicpro-admin-heading p,.vicpro-upgrade-heading p{margin:0;color:#9eacc5;font-size:13px;line-height:1.5}
+.vicpro-admin-tabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--border,#2a3854);padding-bottom:12px}
+.vicpro-admin-tabs button{display:flex;align-items:center;gap:7px;padding:10px 13px;border-radius:8px;border:1px solid #3a4b6a;background:#15223b;color:inherit;min-height:42px}
+.vicpro-admin-tabs button.selected{background:#293b61;border-color:#9eb4e9;outline:2px solid #9eb4e9;outline-offset:1px}
+.vicpro-admin-tabs svg,.vicpro-integration-title>svg,.vicpro-owner-row>svg{width:18px;height:18px;flex-shrink:0}
+.vicpro-admin-section{display:grid;gap:14px}
+.vicpro-admin-section h4{margin:0;font-size:17px}
+.vicpro-admin-section h5{margin:8px 0 0;font-size:13px}
+.vicpro-admin-section>.muted{margin:0;color:#9eacc5;font-size:13px;line-height:1.6}
+.vicpro-admin-grid,.vicpro-plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.vicpro-admin-grid label,.vicpro-plan-admin-card label,.vicpro-upgrade-fields label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.vicpro-admin-panel input,.vicpro-upgrade-panel input,.vicpro-upgrade-panel select{min-height:42px;width:100%;padding:9px 11px;border:1px solid #475a7b;border-radius:8px;background:#0c1528;color:inherit;font:inherit}
+.vicpro-admin-toggle,.vicpro-admin-check{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:14px;border:1px solid #354666;border-radius:10px;background:#121e34}
+.vicpro-admin-toggle span{display:grid;gap:4px}.vicpro-admin-toggle small{font-weight:400;color:#9eacc5;line-height:1.5}
+.vicpro-admin-toggle input,.vicpro-admin-check input{width:20px;height:20px;min-height:20px;flex-shrink:0;accent-color:#9db5ef}
+.vicpro-admin-note{display:grid;gap:5px;padding:13px 15px;border-radius:9px;background:#18243c;border:1px solid #354666;font-size:13px;line-height:1.55}
+.vicpro-admin-note span{color:#aab8d2}
+.vicpro-plan-admin-card,.vicpro-integration-card{display:grid;gap:12px;padding:16px;border:1px solid #354666;border-radius:11px;background:#121e34;min-width:0}
+.vicpro-plan-admin-head{justify-content:space-between}.vicpro-plan-admin-head h5{margin:0;font-size:15px}.vicpro-plan-admin-head span{color:#9eacc5;font-size:12px}
+.vicpro-plan-admin-card .vicpro-admin-check{padding:8px 0;background:transparent;border:0;justify-content:flex-start;font-weight:500}
+.vicpro-integration-title{align-items:flex-start}.vicpro-integration-title>div{display:grid;gap:4px;flex:1;min-width:0}.vicpro-integration-title small,.vicpro-owner-row small{color:#9eacc5;line-height:1.5}
+.vicpro-integration-card p{font-size:13px;line-height:1.6;margin:0;color:#aebbd1}
+.vicpro-integration-card ul{margin:0;padding-left:22px;color:#bec9dc;font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+.status-ready,.status-pending{font-size:11px;font-weight:700;padding:5px 8px;border-radius:20px;white-space:nowrap;flex-shrink:0}
+.status-ready{background:#163d35;color:#9fe4cb}.status-pending{background:#483519;color:#f4d49c}
+.vicpro-owner-list{display:grid;gap:10px}.vicpro-owner-row{padding:13px;border:1px solid #354666;border-radius:10px;background:#121e34}.vicpro-owner-row>div{display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere}
+.vicpro-admin-alert{display:flex;align-items:flex-start;gap:8px;padding:12px;border-radius:8px;font-size:13px;line-height:1.5;margin:0}.vicpro-admin-alert svg{width:18px;height:18px;flex-shrink:0}.vicpro-admin-alert.error{background:#482126;color:#ffccd1}.vicpro-admin-alert.success{background:#153a30;color:#b6ecd5}
+.vicpro-admin-status{padding:22px;text-align:center;color:#aab8d2}
+.vicpro-admin-footer{justify-content:space-between;border-top:1px solid #354666;padding-top:12px;color:#9eacc5;font-size:12px;flex-wrap:wrap}
+.vicpro-upgrade-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.vicpro-upgrade-fields{display:grid;gap:12px}
+.vicpro-upgrade-plan-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.vicpro-upgrade-plan{display:grid;gap:6px;padding:14px;border-radius:10px;text-align:left;background:#121e34;border:1px solid #354666;color:inherit}
+.vicpro-upgrade-plan.selected{border-color:#a8bbef;outline:2px solid #a8bbef;outline-offset:1px;background:#1b2c4b}
+.vicpro-upgrade-plan:disabled{opacity:.55;cursor:not-allowed}
+.vicpro-upgrade-plan b{font-size:14px}.vicpro-upgrade-plan strong{font-size:18px}.vicpro-upgrade-plan small{font-size:12px;color:#9eacc5}
+.vicpro-upgrade-notice{padding:13px;border-radius:8px;background:#18243c;border:1px solid #354666;line-height:1.5;font-size:13px}
+.vicpro-upgrade-notice.error{background:#482126;color:#ffccd1}.vicpro-upgrade-notice.success{background:#153a30;color:#b6ecd5}
+@media(max-width:720px){.vicpro-admin-panel,.vicpro-upgrade-panel{padding:14px;max-height:calc(100vh - 20px)}.vicpro-admin-grid,.vicpro-plan-grid,.vicpro-upgrade-plan-list{grid-template-columns:1fr}.vicpro-admin-heading{align-items:flex-start}.vicpro-admin-heading>.secondary-action{width:100%}.vicpro-admin-tabs{display:grid;grid-template-columns:1fr 1fr}.vicpro-owner-row{align-items:flex-start;flex-wrap:wrap}.vicpro-owner-row>span{margin-left:32px}}
