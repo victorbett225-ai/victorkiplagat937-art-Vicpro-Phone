@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ShieldCheck, Bot, CreditCard, Users, Settings, Save, X, RefreshCw, Smartphone, AlertCircle, CheckCircle2, Search, UserRound } from "lucide-react";
+import { ShieldCheck, Bot, CreditCard, Users, Settings, Save, X, RefreshCw, Smartphone, AlertCircle, CheckCircle2, Search, UserRound, Home, MessageSquare, Ban } from "lucide-react";
 import "./vicpro-admin.css";
 
 type Plan = {
@@ -15,7 +15,8 @@ type AdminSettings = {
   reset_timezone: "Africa/Nairobi";
 };
 type Owner = { email: string; registered: boolean; email_verified: boolean; role: string };
-type ManagedUser = { id:string; email:string; display_name:string; email_verified:boolean; created_at:string; last_sign_in_at:string|null; banned_until:string|null; is_owner:boolean; role:string };
+type ManagedUser = { id:string; email:string; display_name:string; phone:string; vicpro_id:string; email_verified:boolean; created_at:string; last_sign_in_at:string|null; banned_until:string|null; suspension_id:string|null; suspension_reason:string; suspension_expires_at:string|null; is_permanent:boolean; suspension_status:string|null; is_owner:boolean; role:string };
+type ModerationAppeal = { id:string; suspension_id:string; user_id:string; appeal_text:string; status:"pending"|"approved"|"rejected"; admin_response:string|null; reviewed_at:string|null; created_at:string; acknowledgement_email_status:string; account:{display_name:string;email:string;phone:string;vicpro_id:string}|null; suspension:{source:string;reason:string;category:string;detail:string;starts_at:string;expires_at:string|null;is_permanent:boolean;status:string}|null };
 type Integrations = {
   mpesa: { ready: boolean; status: string; live_prompts_enabled: boolean };
   phone_verification: { ready: boolean; status: string };
@@ -33,7 +34,7 @@ function errorText(error: any, fallback: string) {
 }
 
 export default function VicProAdmin({ client, onClose }: Props) {
-  const [section, setSection] = useState<"ai" | "platform" | "plans" | "payments" | "users" | "owners">("ai");
+  const [section, setSection] = useState<"home" | "ai" | "platform" | "plans" | "payments" | "users" | "moderation" | "owners">("home");
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [adminRole, setAdminRole] = useState<"primary_owner" | "super_admin" | null>(null);
   const [canManageBilling, setCanManageBilling] = useState(false);
@@ -44,6 +45,12 @@ export default function VicProAdmin({ client, onClose }: Props) {
   const [userSearch, setUserSearch] = useState("");
   const [usersLoading, setUsersLoading] = useState(false);
   const [userActionId, setUserActionId] = useState<string | null>(null);
+  const [manualDuration, setManualDuration] = useState("1d");
+  const [manualReason, setManualReason] = useState("");
+  const [moderationAppeals, setModerationAppeals] = useState<ModerationAppeal[]>([]);
+  const [appealsLoading, setAppealsLoading] = useState(false);
+  const [appealActionId, setAppealActionId] = useState<string | null>(null);
+  const [appealReplies, setAppealReplies] = useState<Record<string,string>>({});
   const [integrations, setIntegrations] = useState<Integrations | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -75,9 +82,11 @@ export default function VicProAdmin({ client, onClose }: Props) {
   }
 
   useEffect(() => { void load(); }, []);
+  useEffect(() => { if (section === "users") void loadUsers(""); }, [section]);
+  useEffect(() => { if (section === "moderation") void loadModerationAppeals(); }, [section]);
 
-  async function saveSettings() {
-    if (!settings) return;
+  async function saveSettings(): Promise<boolean> {
+    if (!settings) return false;
     setSaving(true); setError(""); setNotice("");
     const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
       body: {
@@ -88,10 +97,10 @@ export default function VicProAdmin({ client, onClose }: Props) {
       },
     });
     setSaving(false);
-    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not save AI limits.")); return; }
-    setSettings(data.settings);
-    setNotice("AI limits saved. The server will enforce the new limits for all accounts.");
+    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not save AI limits.")); return false; }
+    setSettings(data.settings); setNotice("AI limits saved. The server will enforce the new limits for all accounts."); return true;
   }
+  async function saveSettingsAndClose() { if (await saveSettings()) setSection("home"); }
 
   async function loadUsers(search = userSearch) {
     setUsersLoading(true); setError(""); setNotice("");
@@ -107,28 +116,52 @@ export default function VicProAdmin({ client, onClose }: Props) {
     setNotice("Loaded " + data.users.length + " matching VicPro accounts.");
   }
 
-  async function setUserAccess(user: ManagedUser, operation: "suspend" | "restore") {
-    if (user.is_owner || user.role === "super_admin") {
-      setError("Approved owner accounts cannot be restricted from this screen.");
-      return;
-    }
-    const actionLabel = operation === "suspend" ? "suspend" : "restore";
-    if (!window.confirm("Are you sure you want to " + actionLabel + " " + (user.email || user.display_name) + "?")) return;
+  async function setUserAccess(user: ManagedUser, operation: "suspend" | "ban" | "restore") {
+    if (user.is_owner || user.role === "super_admin") { setError("Approved owner accounts cannot be restricted from this screen."); return; }
+    if (operation !== "restore" && manualReason.trim().length < 3) { setError("Enter a reason for the suspension or permanent ban first."); return; }
+    const actionLabel = operation === "ban" ? "permanently ban" : operation === "suspend" ? "suspend" : "restore";
+    if (!window.confirm("Are you sure you want to " + actionLabel + " " + (user.email || user.display_name) + (operation === "suspend" ? " for " + manualDuration : "") + "?")) return;
     setUserActionId(user.id); setError(""); setNotice("");
     const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
-      body: { action: "set-user-access", user_id: user.id, operation },
+      body: { action: "set-user-access", user_id: user.id, operation, duration: manualDuration, reason: manualReason.trim() },
     });
     setUserActionId(null);
-    if (invokeError || !data?.saved) {
-      setError(errorText(data, invokeError?.message || "Could not update this account."));
-      return;
-    }
+    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not update this account.")); return; }
     setNotice(data.message + " " + data.existing_sessions_note);
     await loadUsers(userSearch);
   }
+  async function loadModerationAppeals() {
+    setAppealsLoading(true); setError(""); setNotice("");
+    const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", { body: { action: "list-moderation-appeals" } });
+    setAppealsLoading(false);
+    if (invokeError || !Array.isArray(data?.appeals)) { setError(errorText(data, invokeError?.message || "Could not load Super Admin Messages.")); return; }
+    setModerationAppeals(data.appeals);
+    setNotice("Loaded " + data.appeals.length + " Super Admin message" + (data.appeals.length === 1 ? "" : "s") + ".");
+  }
+  async function reviewModerationAppeal(appeal: ModerationAppeal, decision: "approve" | "reject") {
+    if (appealActionId) return;
+    const label = decision === "approve" ? "approve and restore this account" : "reject this appeal";
+    if (!window.confirm("Are you sure you want to " + label + "?")) return;
+    setAppealActionId(appeal.id); setError(""); setNotice("");
+    const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
+      body: { action: "review-moderation-appeal", appeal_id: appeal.id, decision, admin_response: appealReplies[appeal.id] || "" },
+    });
+    setAppealActionId(null);
+    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not save the appeal decision.")); return; }
+    setNotice(data.message || "Appeal decision saved."); await loadModerationAppeals();
+    if (decision === "approve") await loadUsers("");
+  }
+  async function deleteModerationAppeal(appeal: ModerationAppeal) {
+    if (appealActionId || !window.confirm("Delete this appeal from Super Admin Messages? The account restriction will remain in place.")) return;
+    setAppealActionId(appeal.id); setError(""); setNotice("");
+    const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", { body: { action: "delete-moderation-appeal", appeal_id: appeal.id } });
+    setAppealActionId(null);
+    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not delete this appeal.")); return; }
+    setModerationAppeals(current => current.filter(item => item.id !== appeal.id)); setNotice(data.message || "Appeal deleted.");
+  }
 
-  async function savePlatform() {
-    if (!platform) return;
+  async function savePlatform(): Promise<boolean> {
+    if (!platform) return false;
     setSaving(true); setError(""); setNotice("");
     const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
       body: {
@@ -141,16 +174,16 @@ export default function VicProAdmin({ client, onClose }: Props) {
       },
     });
     setSaving(false);
-    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not save platform settings.")); return; }
-    setPlatform(data.platform);
-    setNotice("Platform settings saved. Changes will be applied to signed-in users as they refresh VicPro.");
+    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not save platform settings.")); return false; }
+    setPlatform(data.platform); setNotice("Platform settings saved. Changes will be applied to signed-in users as they refresh VicPro."); return true;
   }
+  async function savePlatformAndClose() { if (await savePlatform()) setSection("home"); }
 
   function updatePlan(code: Plan["code"], patch: Partial<Plan>) {
     setPlans(current => current.map(plan => plan.code === code ? { ...plan, ...patch } : plan));
   }
 
-  async function savePlan(plan: Plan) {
+  async function savePlan(plan: Plan): Promise<boolean> {
     setSavingPlan(plan.code); setError(""); setNotice("");
     const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
       body: {
@@ -161,17 +194,26 @@ export default function VicProAdmin({ client, onClose }: Props) {
       },
     });
     setSavingPlan(null);
-    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not save this plan.")); return; }
-    setPlans(current => current.map(item => item.code === plan.code ? data.plan : item));
-    setNotice(plan.display_name + " settings saved.");
+    if (invokeError || !data?.saved) { setError(errorText(data, invokeError?.message || "Could not save this plan.")); return false; }
+    setPlans(current => current.map(item => item.code === plan.code ? data.plan : item)); setNotice(plan.display_name + " settings saved."); return true;
   }
+  async function saveAllPlansAndClose() {
+    if (!canManageBilling) { setError("Only the Primary Owner can save subscription prices and paid allowances."); return; }
+    const invalidPlan = plans.find(plan => !Number.isInteger(plan.price_kes) || Number(plan.price_kes) < 1);
+    if (!plans.length || invalidPlan) { setError("Enter a whole Kenyan-shilling price for every subscription tier, or save completed tiers separately."); return; }
+    for (const plan of plans) { const saved = await savePlan(plan); if (!saved) return; }
+    setSection("home"); setNotice("All subscription prices, daily AI allowances and plan availability settings have been saved.");
+  }
+  function closeSection() { setSection("home"); setError(""); setNotice(""); }
 
   const sections = [
+    { id: "home" as const, label: "Dashboard overview", icon: Home },
     { id: "ai" as const, label: "AI limits", icon: Bot },
     { id: "platform" as const, label: "Platform controls", icon: Settings },
     { id: "plans" as const, label: "Subscription plans", icon: CreditCard },
     { id: "payments" as const, label: "Payments and verification", icon: Settings },
     { id: "users" as const, label: "User management", icon: UserRound },
+    { id: "moderation" as const, label: "Super Admin Messages", icon: MessageSquare },
     { id: "owners" as const, label: "Owner accounts", icon: Users },
   ];
 
@@ -194,6 +236,15 @@ export default function VicProAdmin({ client, onClose }: Props) {
       {error && <p className="vicpro-admin-alert error" role="alert"><AlertCircle aria-hidden="true" /> {error}</p>}
       {notice && <p className="vicpro-admin-alert success" role="status"><CheckCircle2 aria-hidden="true" /> {notice}</p>}
 
+      {section === "home" && <div className="vicpro-admin-section vicpro-admin-home">
+        <h4>Dashboard overview</h4>
+        <p className="muted">Choose a dashboard area below. Closing an individual area returns here. The separate Close dashboard button exits the entire owner dashboard.</p>
+        {!canManageBilling && <div className="vicpro-admin-note"><b>Billing controls are reserved for the Primary Owner</b><span>Sign in using the verified Primary Owner account victorbett225@gmail.com to edit subscription prices and global daily AI limits. This secondary Super Admin account can manage users, suspensions, appeals and platform operations.</span></div>}
+        <div className="vicpro-admin-home-grid">
+          {sections.filter(item => item.id !== "home").map(item => { const SectionIcon = item.icon; const description = item.id === "ai" ? "Set free daily AI Assistant and AI Describer request limits." : item.id === "platform" ? "Manage maintenance mode, announcements and feature switches." : item.id === "plans" ? "Set KES prices and subscription AI allowances." : item.id === "payments" ? "Check payment and phone-verification readiness." : item.id === "users" ? "Browse every account and search by name, email, phone or VicPro ID." : item.id === "moderation" ? "Review suspension appeals in a private inbox separate from friends' conversations." : "Check the approved Primary Owner and Super Admin accounts."; return <button key={item.id} type="button" className="vicpro-admin-home-card" onClick={() => { setSection(item.id); setError(""); setNotice(""); }}><SectionIcon aria-hidden="true" /><span><b>{item.label}</b><small>{description}</small></span></button>; })}
+        </div>
+      </div>}
+
       {section === "ai" && settings && <div className="vicpro-admin-section">
         <h4>Daily AI allowance controls</h4>
         <p className="muted">These values apply separately to each signed-in account. Limits reset automatically at midnight in Kenya time. Reinstalling or signing in on another device does not reset usage.</p>
@@ -211,7 +262,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
           </label>
         </div>
         <div className="vicpro-admin-note"><b>Midnight reset</b><span>Daily allowance date: Africa/Nairobi. Reset happens at 00:00 EAT, not according to the user's device clock.</span></div>
-        <button type="button" className="primary" disabled={saving || !canManageBilling} onClick={() => void saveSettings()}><Save aria-hidden="true" /> {saving ? "Saving…" : "Save AI limits"}</button>
+        <div className="vicpro-admin-section-actions"><button type="button" className="primary" disabled={saving || !canManageBilling} onClick={() => void saveSettings()}><Save aria-hidden="true" /> {saving ? "Saving…" : "Save AI limits"}</button><button type="button" className="primary" disabled={saving || !canManageBilling} onClick={() => void saveSettingsAndClose()}><Save aria-hidden="true" /> Save and Close</button><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
 
       {section === "platform" && platform && <div className="vicpro-admin-section">
@@ -249,7 +300,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
           </label>)}
         </div>
         <div className="vicpro-admin-note"><b>Safety note</b><span>Phone verification remains separately inactive until its SMS release is approved. M-Pesa prompts remain blocked by their own release lock. Turning on a feature here does not activate an external paid provider.</span></div>
-        <button type="button" className="primary" disabled={saving} onClick={() => void savePlatform()}><Save aria-hidden="true" /> {saving ? "Saving…" : "Save platform controls"}</button>
+        <div className="vicpro-admin-section-actions"><button type="button" className="primary" disabled={saving} onClick={() => void savePlatform()}><Save aria-hidden="true" /> {saving ? "Saving…" : "Save platform controls"}</button><button type="button" className="primary" disabled={saving} onClick={() => void savePlatformAndClose()}><Save aria-hidden="true" /> Save and Close</button><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
 
       {section === "plans" && <div className="vicpro-admin-section">
@@ -274,6 +325,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
           </article>)}
         </div>
         <p className="vicpro-admin-note"><b>Limit values:</b><span>Use 0 to block that feature on the plan. Use -1 to allow unlimited daily requests for that feature. Keep both allowances positive unless you intentionally want to block one.</span></p>
+        <div className="vicpro-admin-section-actions"><button type="button" className="primary" disabled={!canManageBilling || savingPlan !== null} onClick={() => void saveAllPlansAndClose()}><Save aria-hidden="true" /> Save all plans and Close</button><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
 
       {section === "payments" && <div className="vicpro-admin-section">
@@ -293,21 +345,42 @@ export default function VicProAdmin({ client, onClose }: Props) {
           <p>Email-first signup remains unchanged. Phone verification is optional and will not block account creation. SMS verification will only send when the selected provider is configured and enabled.</p>
           <div className="vicpro-admin-note"><b>Provider configuration is pending</b><span>Africa's Talking is the proposed Kenyan SMS provider. After the owner approves activation, the secure Supabase Function Secrets will require AFRICASTALKING_API_KEY, AFRICASTALKING_USERNAME, optional AFRICASTALKING_SENDER_ID, AFRICASTALKING_MODE, VICPRO_OTP_SECRET and VICPRO_PHONE_OTP_ENABLED. The verification release gate is currently off, so no SMS is sent. Confirm the sender ID, account balance and per-message charges before enabling it.</span></div>
         </article>
+        <div className="vicpro-admin-section-actions"><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
+      </div>}
+
+      {section === "moderation" && <div className="vicpro-admin-section vicpro-admin-messages">
+        <h4>Super Admin Messages — suspension appeals</h4>
+        <p className="muted">This private moderation inbox is separate from ordinary VicPro chats and group conversations. Appeals and account details are visible only to the two approved owner accounts.</p>
+        <div className="vicpro-admin-toolbar"><span>{moderationAppeals.length} appeal message{moderationAppeals.length === 1 ? "" : "s"}</span><button type="button" className="secondary-action" disabled={appealsLoading} onClick={() => void loadModerationAppeals()}><RefreshCw aria-hidden="true" /> {appealsLoading ? "Refreshing…" : "Refresh messages"}</button></div>
+        {appealsLoading && <p role="status">Loading Super Admin Messages…</p>}
+        {!appealsLoading && !moderationAppeals.length && <p className="muted">There are no suspension appeals yet.</p>}
+        <div className="vicpro-appeal-list">{moderationAppeals.map(appeal => <article className="vicpro-appeal-card" key={appeal.id}>
+          <div className="vicpro-appeal-heading"><div><b>{appeal.account?.display_name || "VicPro user"}</b><small>{appeal.account?.email || "No email address"}</small><small>{appeal.account?.phone ? "Phone: " + appeal.account.phone : "No phone number"} · {appeal.account?.vicpro_id || "No VicPro ID"}</small></div><span className={appeal.status === "pending" ? "status-pending" : appeal.status === "approved" ? "status-ready" : "status-pending"}>{appeal.status === "pending" ? "Awaiting review" : appeal.status === "approved" ? "Approved" : "Rejected"}</span></div>
+          <div className="vicpro-admin-note"><b>Suspension reason</b><span>{appeal.suspension?.reason || "Account suspension"}</span>{appeal.suspension?.category && <span>Category: {appeal.suspension.category}</span>}{appeal.suspension?.expires_at && <span>Scheduled end: {new Date(appeal.suspension.expires_at).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"})} (Kenya time)</span>}{appeal.suspension?.is_permanent && <span>Permanent ban</span>}</div>
+          <h5>User appeal</h5><p className="vicpro-appeal-text">{appeal.appeal_text}</p>
+          <div className="vicpro-appeal-meta"><span>Submitted {new Date(appeal.created_at).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"})}</span><span>Email acknowledgement: {appeal.acknowledgement_email_status === "sent" ? "Sent" : appeal.acknowledgement_email_status === "failed" ? "Failed" : "Email sender not configured"}</span></div>
+          {appeal.admin_response && <div className="vicpro-admin-note"><b>Previous Admin response</b><span>{appeal.admin_response}</span></div>}
+          {appeal.status === "pending" && <><label>Reply / decision note for this user<textarea rows={3} maxLength={2000} value={appealReplies[appeal.id] || ""} onChange={event => setAppealReplies(current => ({...current,[appeal.id]:event.target.value}))} placeholder="Explain the decision or provide guidance. This reply will be emailed when the mail sender is configured." /></label><div className="vicpro-admin-section-actions"><button type="button" className="primary" disabled={appealActionId === appeal.id} onClick={() => void reviewModerationAppeal(appeal,"approve")}><CheckCircle2 aria-hidden="true" /> Approve appeal and restore</button><button type="button" className="secondary-action" disabled={appealActionId === appeal.id} onClick={() => void reviewModerationAppeal(appeal,"reject")}><AlertCircle aria-hidden="true" /> Reject appeal</button><button type="button" className="danger-action" disabled={appealActionId === appeal.id} onClick={() => void deleteModerationAppeal(appeal)}>Delete appeal</button></div></>}
+          {appeal.status !== "pending" && <button type="button" className="secondary-action" disabled={appealActionId === appeal.id} onClick={() => void deleteModerationAppeal(appeal)}>Delete appeal</button>}
+        </article>)}</div>
+        <div className="vicpro-admin-note"><b>Email delivery</b><span>Appeals are saved in this inbox even when email is unavailable. To send automatic acknowledgement and decision emails, configure RESEND_API_KEY and RESEND_FROM_EMAIL in Supabase Edge Function Secrets using a verified sending domain.</span></div>
+        <div className="vicpro-admin-section-actions"><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
 
       {section === "users" && <div className="vicpro-admin-section">
         <h4>VicPro user accounts</h4>
-        <p className="muted">Search by email address or display name. You can suspend or restore ordinary user sign-in. The two approved Super Admin owners are protected from restriction here.</p>
+        <p className="muted">All user accounts are loaded automatically. Search by any part of a name, email address, phone number or VicPro ID. You can apply a timed suspension or permanent ban; the two approved owner accounts are protected.</p>
         <form className="vicpro-user-search" onSubmit={event => { event.preventDefault(); void loadUsers(userSearch); }}>
-          <label htmlFor="vicpro-admin-user-search">Search users by name or email</label>
+          <label htmlFor="vicpro-admin-user-search">Search by name, email address, phone number or VicPro ID</label>
           <div className="vicpro-user-search-row">
-            <input id="vicpro-admin-user-search" type="search" value={userSearch} onChange={event => setUserSearch(event.target.value)} placeholder="Enter a name or email address" />
+            <input id="vicpro-admin-user-search" type="search" value={userSearch} onChange={event => setUserSearch(event.target.value)} placeholder="Enter any part of a name, email, phone or VicPro ID" />
             <button type="submit" className="primary" disabled={usersLoading}><Search aria-hidden="true" /> {usersLoading ? "Searching…" : "Search users"}</button>
           </div>
         </form>
-        <button type="button" className="secondary-action" disabled={usersLoading} onClick={() => void loadUsers("")}><RefreshCw aria-hidden="true" /> Load recent users</button>
+        <div className="vicpro-admin-note"><b>Manual account restriction</b><span>Choose a duration and enter a reason below, then use Suspend for a timed restriction or Permanent ban on the account row. A suspended user is blocked from the app and is shown the recorded reason and appeal option.</span></div>
+        <div className="vicpro-manual-suspension-controls"><label>Manual suspension duration<select value={manualDuration} onChange={event => setManualDuration(event.target.value)}><option value="3h">3 hours</option><option value="12h">12 hours</option><option value="1d">1 day</option><option value="2d">2 days</option><option value="7d">7 days</option><option value="30d">30 days</option></select></label><label>Reason for suspension or ban<input type="text" maxLength={1000} value={manualReason} onChange={event => setManualReason(event.target.value)} placeholder="Explain why this account is being restricted" /></label></div>
         {usersLoading && <p role="status">Loading VicPro accounts…</p>}
-        {!usersLoading && !managedUsers.length && <p className="muted">No accounts are loaded. Search for a name or email address, or load recent users.</p>}
+        {!usersLoading && !managedUsers.length && <p className="muted">No accounts match this search. Clear the search field and search again to show all accounts.</p>}
         <div className="vicpro-user-list">
           {managedUsers.map(user => {
             const suspended = !!user.banned_until && new Date(user.banned_until).getTime() > Date.now();
@@ -316,17 +389,23 @@ export default function VicProAdmin({ client, onClose }: Props) {
               <div className="vicpro-user-details">
                 <b>{user.display_name}</b>
                 <span>{user.email || "No email address"}</span>
+                <small>{user.phone ? "Phone: " + user.phone : "No phone number on profile"} · {user.vicpro_id || "No VicPro ID"}</small>
                 <small>{user.email_verified ? "Email verified" : "Email not verified"} · Created {new Date(user.created_at).toLocaleDateString("en-KE")}</small>
                 <small>{user.last_sign_in_at ? "Last sign-in " + new Date(user.last_sign_in_at).toLocaleString("en-KE") : "Has not signed in yet"}</small>
-                {user.is_owner ? <span className="status-ready">Primary Owner — protected</span> : user.role === "super_admin" ? <span className="status-ready">Super Admin — protected</span> : suspended ? <span className="status-pending">Suspended from new sign-ins</span> : <span className="status-ready">Active account</span>}
+                {user.is_owner ? <span className="status-ready">Primary Owner — protected</span> : user.role === "super_admin" ? <span className="status-ready">Super Admin — protected</span> : user.suspension_id ? <span className="status-pending">{user.is_permanent ? "Permanently banned" : "Suspended" + (user.suspension_expires_at ? " until " + new Date(user.suspension_expires_at).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"}) : "")}</span> : suspended ? <span className="status-pending">Auth suspension active</span> : <span className="status-ready">Active account</span>}
+                {user.suspension_reason && <small>Restriction reason: {user.suspension_reason}</small>}
               </div>
-              {!user.is_owner && user.role !== "super_admin" && <button type="button" className={suspended ? "secondary-action" : "danger-action"} disabled={userActionId === user.id} onClick={() => void setUserAccess(user, suspended ? "restore" : "suspend")}>
-                {userActionId === user.id ? "Saving…" : suspended ? "Restore sign-in" : "Suspend account"}
-              </button>}
+              {!user.is_owner && user.role !== "super_admin" && <div className="vicpro-user-restriction-actions">
+                {user.suspension_id || suspended ? <button type="button" className="secondary-action" disabled={userActionId === user.id} onClick={() => void setUserAccess(user,"restore")}>{userActionId === user.id ? "Saving…" : "Restore account"}</button> : <>
+                  <button type="button" className="danger-action" disabled={userActionId === user.id || manualReason.trim().length < 3} onClick={() => void setUserAccess(user,"suspend")}>{userActionId === user.id ? "Saving…" : "Suspend for " + manualDuration}</button>
+                  <button type="button" className="danger-action" disabled={userActionId === user.id || manualReason.trim().length < 3} onClick={() => void setUserAccess(user,"ban")}><Ban aria-hidden="true" /> Permanent ban</button>
+                </>}
+              </div>}
             </article>;
           })}
         </div>
-        <div className="vicpro-admin-note"><b>Account suspension behaviour</b><span>Suspending prevents new sign-ins and session refreshes. A previously issued access token may continue to work until that token expires. This does not delete the account, messages, contacts or files.</span></div>
+        <div className="vicpro-admin-note"><b>Account suspension behaviour</b><span>A restriction is stored on the VicPro server and checked when an account signs in and before a message is sent. Automatic abusive-language moderation applies a one-day suspension. Manual timed suspensions and permanent bans are recorded separately. Restoring an account clears the active restriction without deleting messages or files.</span></div>
+        <div className="vicpro-admin-section-actions"><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
 
       {section === "owners" && <div className="vicpro-admin-section">
@@ -340,6 +419,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
           </article>)}
         </div>
         <button type="button" className="secondary-action" onClick={() => void load()}><RefreshCw aria-hidden="true" /> Refresh owner status</button>
+        <div className="vicpro-admin-section-actions"><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
     </>}
     <footer className="vicpro-admin-footer"><span>VicPro Phone owner controls</span><button type="button" className="secondary-action" onClick={onClose}><X aria-hidden="true" /> Close dashboard</button></footer>
