@@ -58,7 +58,7 @@ async function activeSuspension(admin: any, userId: string) {
   const now = new Date().toISOString();
   const { error: expiryError } = await admin.from("vicpro_user_suspensions").update({
     status: "expired", appeal_token_hash: null, updated_at: now,
-  }).eq("user_id", userId).eq("status", "active").eq("is_permanent", false).lte("expires_at", now);
+  }).eq("user_id", userId).in("status", ["active", "appeal_pending"]).eq("is_permanent", false).lte("expires_at", now);
   if (expiryError) throw new Error("VicPro could not refresh expired account restrictions.");
   const { data, error } = await admin.from("vicpro_user_suspensions")
     .select("id,user_id,source,status,reason,category,detail,starts_at,expires_at,is_permanent")
@@ -244,6 +244,9 @@ Deno.serve(async (request: Request) => {
       }, 403);
     }
     if (!groqKey) return jsonResponse({ error: "VicPro's multilingual message-safety service is not configured. Your message was not sent." }, 503);
+
+    // Expire old approval hashes so the short-lived moderation table does not grow indefinitely.
+    await admin.from("vicpro_message_moderation_checks").delete().lt("expires_at", new Date().toISOString());
 
     // Limit provider calls per account. Successful decisions are logged in the short-lived approval table.
     const cutoff = new Date(Date.now() - 60_000).toISOString();
