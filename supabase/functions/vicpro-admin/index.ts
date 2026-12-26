@@ -152,7 +152,7 @@ Deno.serve(async (request: Request) => {
 
   if (action === "save-plan") {
     const code = typeof body.code === "string" ? body.code : "";
-    if (!(code in PLAN_DURATIONS)) return jsonResponse({ error: "Choose a valid subscription duration." }, 400);
+    if (!Object.prototype.hasOwnProperty.call(PLAN_DURATIONS, code)) return jsonResponse({ error: "Choose a valid subscription duration." }, 400);
     const price = Number(body.price_kes);
     const assistantLimit = asInteger(body.assistant_daily_limit, 100, -1, 100000);
     const describerLimit = asInteger(body.describer_daily_limit, 25, -1, 100000);
