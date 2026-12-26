@@ -6,18 +6,24 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, closed]
+    paths:
+      - '.env.production'
+      - 'electron/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'build/**'
+      - '.github/scripts/**'
   push:
     branches: [main]
     paths:
       - '.env.production'
-      - 'src/**'
       - 'electron/**'
       - 'package.json'
+      - 'package-lock.json'
       - 'vite.config.ts'
       - 'build/**'
       - '.github/scripts/**'
-      - 'docs/**'
-      - '.github/workflows/windows-installer.yml'
 jobs:
   build:
     runs-on: windows-latest
