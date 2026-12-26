@@ -2105,23 +2105,21 @@ function toggleAssistantResponseFeedback(index:number,rating:'good'|'bad'){
  if(assistantFeedback[String(index)]===rating){const next={...assistantFeedback};delete next[String(index)];setAssistantFeedback(next);if(session?.user?.id&&activeAssistantChatId){try{localStorage.setItem('vicpro-assistant-feedback:'+session.user.id+':'+activeAssistantChatId,JSON.stringify(next));}catch{}}setAnnouncement('Response feedback removed.');return;}
  void saveAssistantFeedback(index,'good');
 }
-async function saveAssistantFeedback(index:number,rating:'good'|'bad',reason=''){
- if(!supabase){setAnnouncement('The feedback service is not connected.');return;}
+async function saveAssistantFeedback(index:number,rating:'good'|'bad',reason=''):Promise<boolean>{
+ if(!supabase){setAnnouncement('The feedback service is not connected.');return false;}
  const {data,error:invokeError}=await supabase.functions.invoke('vicpro-admin',{body:{action:'feedback',rating,reason}});
- if(invokeError||!data?.saved){let detail:any=null;try{detail=await (invokeError as any)?.context?.json?.();}catch{}setAnnouncement(detail?.error||'VicPro could not save your feedback. Please try again.');return;}
+ if(invokeError||!data?.saved){let detail:any=null;try{detail=await (invokeError as any)?.context?.json?.();}catch{}setAnnouncement(detail?.error||'VicPro could not save your feedback. Please try again.');return false;}
  setAssistantResponseFeedback(index,rating);
+ return true;
 }
 async function submitBadAssistantFeedback(){
  const index=badFeedbackIndex,reason=badFeedbackReason.trim();
  if(index===null)return;
  if(reason.length<3){setAnnouncement('Please enter at least three characters explaining what was wrong.');return;}
  setFeedbackBusy(true);
- await saveAssistantFeedback(index,'bad',reason);
+ const saved=await saveAssistantFeedback(index,'bad',reason);
  setFeedbackBusy(false);
- if(assistantFeedback[String(index)]!=='bad'){ 
-  // saveAssistantFeedback updates this state only after the server confirms the record.
- }
- setBadFeedbackIndex(null);setBadFeedbackReason('');
+ if(saved){setBadFeedbackIndex(null);setBadFeedbackReason('');}
 }
 async function assistantAttachmentToVisualImage(file:File):Promise<string>{
  const objectUrl=URL.createObjectURL(file);
