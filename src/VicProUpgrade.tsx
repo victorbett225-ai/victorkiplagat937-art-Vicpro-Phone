@@ -5,8 +5,8 @@ import "./vicpro-admin.css";
 
 type Plan = {
   id: string; code: "day" | "week" | "month" | "year"; display_name: string;
-  duration_days: number; price_kes: number; assistant_daily_limit: number;
-  describer_daily_limit: number; describer_enabled: boolean;
+  duration_days: number; price_kes: number | null; assistant_daily_limit: number;
+  describer_daily_limit: number; describer_enabled: boolean; enabled: boolean;
 };
 type Subscription = { id: string; starts_at: string; expires_at: string; plan?: { code: string; display_name: string } | null };
 type Props = { client: SupabaseClient; onClose: () => void };
@@ -45,7 +45,10 @@ export default function VicProUpgrade({ client, onClose }: Props) {
   useEffect(() => { void load(); }, []);
 
   async function startPayment() {
-    if (!selectedPlan || !phone.trim()) return;
+    if (!selectedPlan || !selectedPlan.enabled || selectedPlan.price_kes === null || selectedPlan.price_kes < 1 || !phone.trim()) {
+      setError("This subscription duration is visible, but the VicPro owner has not set its price and enabled checkout yet.");
+      return;
+    }
     setPaying(true); setError(""); setNotice("");
     const { data, error: invokeError } = await client.functions.invoke("vicpro-payments", {
       body: { action: "create-stk-push", plan_id: selectedPlan.id, phone_number: phone.trim() },
@@ -130,11 +133,13 @@ export default function VicProUpgrade({ client, onClose }: Props) {
       <div className="vicpro-upgrade-plan-list">
         {plans.length ? plans.map(plan => <button type="button" key={plan.id} className={"vicpro-upgrade-plan " + (selectedId === plan.id ? "selected" : "")} aria-pressed={selectedId === plan.id} onClick={() => { setSelectedId(plan.id); setError(""); setNotice(""); }}>
           <b>{plan.display_name}</b>
-          <strong>KSh {Number(plan.price_kes).toLocaleString("en-KE")}</strong>
+          <strong>{plan.price_kes !== null && plan.price_kes > 0 ? "KSh " + Number(plan.price_kes).toLocaleString("en-KE") : "Price not set yet"}</strong>
           <small>{plan.duration_days} day{plan.duration_days === 1 ? "" : "s"} · {plan.assistant_daily_limit < 0 ? "Unlimited" : plan.assistant_daily_limit} AI questions/day</small>
           <small>{plan.describer_enabled ? (plan.describer_daily_limit < 0 ? "Unlimited" : plan.describer_daily_limit) + " AI descriptions/day" : "AI Describer not included"}</small>
+          <small>{plan.enabled && plan.price_kes !== null && plan.price_kes > 0 ? "Available for purchase" : "Awaiting owner setup — checkout not open"}</small>
         </button>) : <p className="muted">{loading ? "Loading available subscription plans…" : "Paid subscription durations and prices have not been published by the VicPro owner yet. The free plan remains available."}</p>}
       </div>
+      {plans.length > 0 && !plans.some(plan => plan.enabled && plan.price_kes !== null && plan.price_kes > 0) && <div className="vicpro-admin-note"><b>These subscription durations are now listed</b><span>The VicPro owner still needs to set the price and publish each plan in the Super Admin Dashboard. Until that is done, users can view the one-day, one-week, one-month and one-year options, but cannot start an M-Pesa payment.</span></div>}
     </div>
 
     <div className="vicpro-upgrade-fields">
@@ -142,7 +147,7 @@ export default function VicProUpgrade({ client, onClose }: Props) {
         <input id="vicpro-mpesa-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="+254 7XX XXX XXX" value={phone} onChange={event => setPhone(event.target.value)} />
       </label>
       <label htmlFor="vicpro-payment-amount">Amount to pay (KES)
-        <input id="vicpro-payment-amount" type="text" readOnly aria-readonly="true" value={selectedPlan ? Number(selectedPlan.price_kes).toLocaleString("en-KE") : ""} placeholder="Choose a subscription first" />
+        <input id="vicpro-payment-amount" type="text" readOnly aria-readonly="true" value={selectedPlan?.price_kes !== null && selectedPlan?.price_kes !== undefined ? Number(selectedPlan.price_kes).toLocaleString("en-KE") : ""} placeholder={selectedPlan ? "The owner has not set this plan's price yet" : "Choose a subscription first"} />
       </label>
     </div>
 
@@ -156,7 +161,7 @@ export default function VicProUpgrade({ client, onClose }: Props) {
       <span>{paymentPending ? "Waiting for Safaricom payment confirmation…" : "Subscriptions do not renew automatically."}</span>
       <div className="vicpro-upgrade-buttons">
         <button type="button" className="secondary-action" disabled={checking} onClick={() => void refreshSubscription()}><RefreshCw aria-hidden="true" /> {checking ? "Checking…" : "Refresh subscription"}</button>
-        <button type="button" className="primary" disabled={loading || paying || paymentPending || !selectedPlan || !phone.trim()} onClick={() => void startPayment()}><Smartphone aria-hidden="true" /> {paying ? "Checking payment service…" : paymentPending ? "Waiting for payment…" : "Send M-Pesa prompt"}</button>
+        <button type="button" className="primary" disabled={loading || paying || paymentPending || !selectedPlan || !selectedPlan.enabled || selectedPlan.price_kes === null || selectedPlan.price_kes < 1 || !phone.trim()} onClick={() => void startPayment()}><Smartphone aria-hidden="true" /> {paying ? "Checking payment service…" : paymentPending ? "Waiting for payment…" : "Send M-Pesa prompt"}</button>
       </div>
     </div>
   </section>;
