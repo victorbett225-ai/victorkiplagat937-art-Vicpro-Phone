@@ -663,13 +663,14 @@ useEffect(()=>{if(tab!=='assistant-settings')return;void refreshAssistantVoices(
     const accountMenu=document.querySelector<HTMLDetailsElement>('.account-dropdown[open]');
     if(accountMenu){accountMenu.removeAttribute('open');panelReturnRef.current=[];setTab('home');setActive(null);setInboxView('all');setAnnouncement('Escape pressed. Returned to the VicPro Home screen.');event.preventDefault();event.stopPropagation();window.setTimeout(()=>document.getElementById('home-navigation')?.focus(),50);return;}
     if(showShortcuts){setShowShortcuts(false);event.preventDefault();event.stopPropagation();return;}
-    if(badFeedbackIndex!==null){setBadFeedbackIndex(null);setBadFeedbackReason('');event.preventDefault();event.stopPropagation();return;}
+    if(badFeedbackIndex!==null){setBadFeedbackIndex(null);setBadFeedbackReason('');setBadFeedbackSuggestion('');event.preventDefault();event.stopPropagation();return;}
     if(showAddParticipants){setShowAddParticipants(false);setGroupSelection([]);setGroupNameDraft('');setShowGroupContactPicker(false);event.preventDefault();event.stopPropagation();return;}
     if(showAttachMenu){setShowAttachMenu(false);event.preventDefault();event.stopPropagation();return;}
     if(showEmojiPicker){setShowEmojiPicker(false);event.preventDefault();event.stopPropagation();return;}
     if(groupManagerOpen){setGroupManagerOpen(false);setGroupManageMode('menu');event.preventDefault();event.stopPropagation();return;}
     if(groupRenameTarget){setGroupRenameTarget(null);event.preventDefault();event.stopPropagation();return;}
     if(messageMenuFor){const menuFor=messageMenuFor;setMessageMenuFor(null);setReactingTo(null);window.setTimeout(()=>messageMenuButtonRefs.current[menuFor]?.focus(),0);event.preventDefault();event.stopPropagation();return;}
+    if(tab==='assistant-feedback-inbox'){setTab('assistant-menu');setAnnouncement('AI feedback inbox closed. VicPro AI Assistant menu.');event.preventDefault();event.stopPropagation();window.setTimeout(()=>assistantMenuButtonRefs.current[3]?.focus(),50);return;}
     if(['assistant-settings','assistant','assistant-menu','chat-settings'].includes(tab)){stopAssistantReadAloud(false);panelReturnRef.current=[];setTab('home');setActive(null);setInboxView('all');setAnnouncement('Escape pressed. Returned to the VicPro Home screen.');event.preventDefault();event.stopPropagation();window.setTimeout(()=>document.getElementById('home-navigation')?.focus(),50);return;}
     if(['language','settings','system-settings','notifications','profile','groups','group-settings','chat-settings','conversation-menu','media','newchat','chats','contacts','calls','super-admin','upgrade'].includes(tab)){panelReturnRef.current=[];setTab('home');setActive(null);setInboxView('all');setShowShortcuts(false);setAnnouncement('Escape pressed. Returned to the VicPro Home screen.');event.preventDefault();event.stopPropagation();window.setTimeout(()=>document.getElementById('home-navigation')?.focus(),50);return;}
    }
