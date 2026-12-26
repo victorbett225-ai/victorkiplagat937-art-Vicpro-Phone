@@ -19,6 +19,8 @@ export default function VicProUpgrade({ client, onClose }: Props) {
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [paymentPending, setPaymentPending] = useState(false);
+  const [pendingPaymentId, setPendingPaymentId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const selectedPlan = useMemo(() => plans.find(plan => plan.id === selectedId) || null, [plans, selectedId]);
@@ -56,11 +58,50 @@ export default function VicProUpgrade({ client, onClose }: Props) {
       return;
     }
     if (data.prompt_sent === true) {
-      setNotice(data.message || "The M-Pesa prompt was sent. Complete approval on your phone; VicPro will activate the subscription after Safaricom confirms payment.");
+      setPaymentPending(true);
+      setPendingPaymentId(data.payment_id || "");
+      setNotice(data.message || "The M-Pesa prompt was sent. Complete approval on your phone; VicPro is checking for Safaricom confirmation.");
       return;
     }
     setError(data.error || "No payment prompt was sent.");
   }
+
+  useEffect(() => {
+    if (!pendingPaymentId) return;
+    let active = true;
+    let attempts = 0;
+    const timer = window.setInterval(async () => {
+      attempts += 1;
+      const { data, error: statusError } = await client.functions.invoke("vicpro-admin", {
+        body: { action: "my-payment-status", payment_id: pendingPaymentId },
+      });
+      if (!active || statusError || !data?.payment) {
+        if (attempts >= 48 && active) {
+          setPendingPaymentId("");
+          setNotice("Payment confirmation is taking longer than expected. Check your M-Pesa message, then refresh subscription status.");
+        }
+        return;
+      }
+      const status = data.payment.status;
+      if (status === "paid") {
+        setPendingPaymentId("");
+        setPaymentPending(false);
+        const { data: subscriptionData } = await client.functions.invoke("vicpro-admin", { body: { action: "my-subscription" } });
+        if (!active) return;
+        setSubscription(subscriptionData?.subscription || null);
+        setNotice("Payment confirmed by Safaricom. Your VicPro subscription is now active.");
+      } else if (status === "failed" || status === "cancelled") {
+        setPendingPaymentId("");
+        setPaymentPending(false);
+        setError(data.payment.result_description || "The M-Pesa payment was not completed. Your subscription has not been activated.");
+      } else if (attempts >= 48) {
+        setPendingPaymentId("");
+        setPaymentPending(false);
+        setNotice("Payment is still awaiting Safaricom confirmation. Check your M-Pesa message and refresh subscription status before trying again.");
+      }
+    }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [pendingPaymentId, client]);
 
   async function refreshSubscription() {
     setChecking(true); setError("");
@@ -112,10 +153,10 @@ export default function VicProUpgrade({ client, onClose }: Props) {
     <div className="vicpro-admin-note"><b>Not activated yet</b><span>Until the VicPro owner configures and enables the Daraja service, pressing the payment button will return a notice and will not send any prompt or collect money.</span></div>
 
     <div className="vicpro-admin-footer">
-      <span>Subscriptions do not renew automatically.</span>
+      <span>{paymentPending ? "Waiting for Safaricom payment confirmation…" : "Subscriptions do not renew automatically."}</span>
       <div className="vicpro-upgrade-buttons">
         <button type="button" className="secondary-action" disabled={checking} onClick={() => void refreshSubscription()}><RefreshCw aria-hidden="true" /> {checking ? "Checking…" : "Refresh subscription"}</button>
-        <button type="button" className="primary" disabled={loading || paying || !selectedPlan || !phone.trim()} onClick={() => void startPayment()}><Smartphone aria-hidden="true" /> {paying ? "Checking payment service…" : "Send M-Pesa prompt"}</button>
+        <button type="button" className="primary" disabled={loading || paying || paymentPending || !selectedPlan || !phone.trim()} onClick={() => void startPayment()}><Smartphone aria-hidden="true" /> {paying ? "Checking payment service…" : paymentPending ? "Waiting for payment…" : "Send M-Pesa prompt"}</button>
       </div>
     </div>
   </section>;
