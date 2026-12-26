@@ -324,9 +324,9 @@ function CountryPhoneField({id,label,value,onChange,language='en'}:CountryPhoneF
 }
 
 function renderAssistantMessageText(content:string){
- const parts=content.split(/(\\[[^\\]]+\\]\\(https?:\\/\\/[^)\\s]+\\)|https?:\\/\\/[^\\s<>()]+)/g);
+ const parts=content.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()]+)/g);
  return parts.map((part,index)=>{
-  const markdown=part.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/);
+  const markdown=part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
   const rawUrl=markdown?.[2]||(part.startsWith('https://')||part.startsWith('http://')?part:null);
   if(!rawUrl)return part;
   const safeUrl=rawUrl.replace(/[.,!?;:]+$/,'');
@@ -334,12 +334,11 @@ function renderAssistantMessageText(content:string){
   try{
    const parsed=new URL(safeUrl);
    if(parsed.protocol!=='https:'&&parsed.protocol!=='http:')return part;
-   const label=markdown?.[1]||parsed.hostname.replace(/^www\\./,'');
+   const label=markdown?.[1]||parsed.hostname.replace(/^www\./,'');
    return <span key={'assistant-source-link-'+index}><a href={parsed.href} target="_blank" rel="noopener noreferrer">{label}</a>{trailing}</span>;
   }catch{return part;}
  });
 }
-
 export default function App(){
  const [session,setSession]=useState<any>(null),[authInitialised,setAuthInitialised]=useState(!supabase),[profile,setProfile]=useState<Profile|null>(null),[mode,setMode]=useState<'login'|'signup'>('login'),[method,setMethod]=useState<'email'|'phone'>('email'),[authMode,setAuthMode]=useState<'password'|'code'>('password'),[identity,setIdentity]=useState(''),[password,setPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[otp,setOtp]=useState(''),[otpSent,setOtpSent]=useState(false),[displayName,setDisplayName]=useState(''),[error,setError]=useState(''),[authNotice,setAuthNotice]=useState(''),[busy,setBusy]=useState(false),[authRecoveryStep,setAuthRecoveryStep]=useState<'email'|'password'|null>(null),[recoveryLinkSent,setRecoveryLinkSent]=useState(false),[recoveryPassword,setRecoveryPassword]=useState(''),[recoveryConfirmPassword,setRecoveryConfirmPassword]=useState('');
  const [showPassword,setShowPassword]=useState(false),[showConfirmPassword,setShowConfirmPassword]=useState(false),[showRecoveryPassword,setShowRecoveryPassword]=useState(false),[showRecoveryConfirmPassword,setShowRecoveryConfirmPassword]=useState(false);
