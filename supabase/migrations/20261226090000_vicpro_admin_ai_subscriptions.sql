@@ -119,6 +119,7 @@ grant all on public.vicpro_ai_access_settings, public.vicpro_subscription_plans,
   public.vicpro_user_subscriptions, public.vicpro_payment_attempts,
   public.vicpro_ai_daily_usage, public.vicpro_ai_response_feedback,
   public.vicpro_admin_audit_log to service_role;
+grant usage, select on sequence public.vicpro_admin_audit_log_id_seq to service_role;
 
 create or replace function public.reserve_vicpro_ai_request(p_user_id uuid, p_feature text)
 returns jsonb
