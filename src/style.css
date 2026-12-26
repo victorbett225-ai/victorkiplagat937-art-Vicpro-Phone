@@ -886,3 +886,17 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
 .assistant-feedback-privacy{padding:12px;border:2px solid #9c3b24;background:#fff2ed;color:#40170f!important;border-radius:6px}
 .assistant-feedback-form textarea[required]{border-left:5px solid #2459b5}
 .assistant-feedback-form button:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}
+
+.assistant-feedback-message-menu{margin-top:12px;position:relative}
+.assistant-feedback-message-menu>summary{display:inline-flex;align-items:center;min-height:42px;padding:8px 12px;border:1px solid var(--border,#9aa4b2);border-radius:8px;background:var(--surface,#f7f8fa);color:var(--text,#172033);font-weight:650;cursor:pointer}
+.assistant-feedback-message-menu-items{display:flex;flex-direction:column;gap:4px;max-width:340px;margin-top:6px;padding:8px;border:1px solid var(--border,#9aa4b2);border-radius:10px;background:var(--panel,#fff);box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.assistant-feedback-message-menu-items button{display:flex;align-items:center;min-height:42px;padding:9px 12px;border:0;border-radius:6px;background:transparent;color:var(--text,#172033);text-align:left;font:inherit}
+.assistant-feedback-message-menu-items button:hover,.assistant-feedback-message-menu-items button:focus-visible{background:var(--hover,#e8eef8);outline:2px solid #2459b5;outline-offset:1px}
+.assistant-feedback-message-menu-items button:disabled{opacity:.55;cursor:not-allowed}
+.assistant-feedback-reply-form{display:flex;flex-direction:column;gap:10px;margin-top:14px;padding:14px;border:1px solid var(--border,#aab3c0);border-radius:10px;background:var(--surface,#f7f8fa)}
+.assistant-feedback-reply-form label{font-weight:700}
+.assistant-feedback-reply-form textarea{min-height:96px;width:100%;padding:11px;border:2px solid #52617c;border-radius:7px;background:#fff;color:#111827;font:inherit;line-height:1.5}
+.assistant-feedback-reply-form textarea:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+.assistant-feedback-read-controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.assistant-feedback-inbox-toolbar .assistant-feedback-actions{align-items:center}
+@media(max-width:600px){.assistant-feedback-message-menu-items{max-width:100%}.assistant-feedback-reply-form .assistant-feedback-actions{flex-direction:column-reverse}.assistant-feedback-reply-form .assistant-feedback-actions button{width:100%}}
