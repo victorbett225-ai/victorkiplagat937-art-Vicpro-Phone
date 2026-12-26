@@ -20,6 +20,8 @@ let edgeVoiceCache: any[] = [];
 let edgeVoiceCacheAt = 0;
 let googleVoiceCache: any[] = [];
 let googleVoiceCacheAt = 0;
+let azureVoiceCache: any[] = [];
+let azureVoiceCacheAt = 0;
 
 // Microsoft's live voice list remains on the legacy HTTP endpoint. Speech
 // synthesis now uses the api.msedgeservices.com WebSocket endpoint.
@@ -314,6 +316,66 @@ async function synthesizeMicrosoftSpeech(text: string, voiceId: string): Promise
     });
   });
 }
+async function loadAzureVoices(apiKey: string, region: string) {
+  if (azureVoiceCache.length && Date.now() - azureVoiceCacheAt < 30 * 60 * 1000) return azureVoiceCache;
+  const endpoint = "https://" + region + ".tts.speech.microsoft.com/cognitiveservices/voices/list";
+  const response = await fetch(endpoint, {
+    headers: {
+      "Ocp-Apim-Subscription-Key": apiKey,
+      "User-Agent": "VicPro-Phone/0.6.14",
+      "Accept": "application/json",
+    },
+  });
+  if (!response.ok) throw new Error("Microsoft Azure Speech voice catalogue returned HTTP " + response.status + ".");
+  const result = await response.json();
+  if (!Array.isArray(result)) throw new Error("Microsoft Azure Speech returned an invalid voice catalogue.");
+  azureVoiceCache = result.flatMap((voice: any) => {
+    const shortName = typeof voice?.ShortName === "string" ? voice.ShortName : "";
+    const locale = typeof voice?.Locale === "string" ? voice.Locale : "";
+    if (!shortName || !locale) return [];
+    return [{
+      name: String(voice.DisplayName || voice.FriendlyName || shortName).slice(0, 180),
+      shortName: shortName.slice(0, 100),
+      gender: String(voice.Gender || "Unknown").slice(0, 20),
+      locale: locale.slice(0, 20),
+      status: "available",
+      provider: "microsoft-azure",
+    }];
+  });
+  azureVoiceCacheAt = Date.now();
+  return azureVoiceCache;
+}
+
+async function synthesizeAzureSpeech(text: string, voiceId: string, apiKey: string, region: string): Promise<Uint8Array> {
+  const voice = azureVoiceCache.find((item: any) => item.shortName === voiceId);
+  if (!voice) throw new Error("That Microsoft Azure voice is no longer available. Refresh the voice catalogue and choose another.");
+  const safeText = text
+    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  const ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="' +
+    voice.locale + '"><voice name="' + voiceId + '">' + safeText + "</voice></speak>";
+  const endpoint = "https://" + region + ".tts.speech.microsoft.com/cognitiveservices/v1";
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Ocp-Apim-Subscription-Key": apiKey,
+      "Content-Type": "application/ssml+xml",
+      "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
+      "User-Agent": "VicPro-Phone/0.6.14",
+    },
+    body: ssml,
+  });
+  if (!response.ok) {
+    console.error("VicPro Microsoft Azure Speech synthesis failed", response.status);
+    throw new Error("Microsoft Azure Speech could not generate audio (HTTP " + response.status + "). Check the Azure Speech key, region and quota.");
+  }
+  const audio = new Uint8Array(await response.arrayBuffer());
+  if (!audio.byteLength) throw new Error("Microsoft Azure Speech returned an empty audio file.");
+  if (audio.byteLength > 12 * 1024 * 1024) throw new Error("The generated voice audio exceeded the allowed size.");
+  return audio;
+}
+
 async function loadGoogleVoices(apiKey: string) {
   if (googleVoiceCache.length && Date.now() - googleVoiceCacheAt < 30 * 60 * 1000) return googleVoiceCache;
   const response = await fetch("https://texttospeech.googleapis.com/v1/voices?key=" + encodeURIComponent(apiKey));
@@ -355,7 +417,6 @@ Deno.serve(async (request: Request) => {
 
   const authorization = request.headers.get("Authorization") || "";
   if (!authorization.startsWith("Bearer ")) return jsonResponse({ error: "Sign in to VicPro Phone before using online voices." }, 401);
-
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
   if (!supabaseUrl || !supabaseKey) return jsonResponse({ error: "The online voice service is not configured correctly." }, 500);
@@ -373,45 +434,55 @@ Deno.serve(async (request: Request) => {
     const action = body.action === "synthesize" ? "synthesize" : body.action === "voices" ? "voices" : "";
     if (!action) return jsonResponse({ error: "Unsupported online voice action." }, 400);
 
-    const edgeVoices = await loadEdgeVoices();
     const googleKey = Deno.env.get("GOOGLE_TTS_API_KEY") || "";
+    const azureKey = Deno.env.get("AZURE_SPEECH_KEY") || "";
+    const azureRegion = (Deno.env.get("AZURE_SPEECH_REGION") || "").trim().toLowerCase();
+    const azureConfigured = Boolean(azureKey && /^[a-z0-9-]+$/.test(azureRegion));
+    let azureVoices: any[] = [];
     let googleVoices: any[] = [];
+    let azureWarning = "";
     let googleWarning = "";
+    if (azureConfigured) {
+      try {
+        azureVoices = await loadAzureVoices(azureKey, azureRegion);
+      } catch (error) {
+        console.error("VicPro Microsoft Azure Speech catalogue unavailable", String((error as Error)?.message || "provider unavailable").slice(0, 180));
+        azureWarning = "Microsoft Azure Speech voices could not be loaded. Check the Speech key and region.";
+      }
+    }
     if (googleKey) {
       try {
         googleVoices = await loadGoogleVoices(googleKey);
       } catch (error) {
-        console.error("VicPro Google voice catalogue unavailable", error);
+        console.error("VicPro Google voice catalogue unavailable", String((error as Error)?.message || "provider unavailable").slice(0, 180));
         googleWarning = "Google Cloud voices could not be loaded at this time.";
       }
     }
 
     if (action === "voices") {
-      const microsoftList = edgeVoices.map((voice: any) => ({
-        name: String(voice.FriendlyName || voice.Name || voice.ShortName || "Online voice").slice(0, 180),
-        shortName: String(voice.ShortName || "").slice(0, 100),
-        gender: String(voice.Gender || "Unknown").slice(0, 20),
-        locale: String(voice.Locale || "").slice(0, 20),
-        status: String(voice.Status || "").slice(0, 20),
-        provider: "microsoft-edge",
-      })).filter((voice: any) => voice.shortName && voice.locale);
-      const voices = [...microsoftList, ...googleVoices];
+      const voices = [...azureVoices, ...googleVoices];
       return jsonResponse({
         voices,
         count: voices.length,
+        microsoftAzureConfigured: azureConfigured,
         googleConfigured: Boolean(googleKey),
+        azureWarning,
         googleWarning,
+        setupMessage: voices.length ? "" : "To use browser-independent cloud neural voices, configure AZURE_SPEECH_KEY and AZURE_SPEECH_REGION or GOOGLE_TTS_API_KEY in the VicPro Supabase Edge Function secrets.",
       });
     }
 
     const text = typeof body.text === "string" ? body.text.trim() : "";
     const voiceId = typeof body.voice === "string" ? body.voice.trim() : "";
-    const provider = body.provider === "google-cloud" ? "google-cloud" : "microsoft-edge";
+    const requestedProvider = typeof body.provider === "string" ? body.provider : "microsoft-edge";
+    const provider = requestedProvider === "google-cloud" ? "google-cloud"
+      : requestedProvider === "microsoft-azure" ? "microsoft-azure"
+      : "microsoft-edge";
     if (!text || text.length > 3000) return jsonResponse({ error: "Enter text between 1 and 3,000 characters for online read-aloud." }, 400);
     if (!voiceId || voiceId.length > 100 || !/^[A-Za-z0-9-]+$/.test(voiceId)) return jsonResponse({ error: "Choose a valid online voice." }, 400);
 
     if (provider === "google-cloud") {
-      if (!googleKey) return jsonResponse({ error: "Google Cloud voices are not enabled for this VicPro project. A project administrator must configure the optional Google TTS API key first." }, 503);
+      if (!googleKey) return jsonResponse({ error: "Google Cloud voices are not enabled. Configure GOOGLE_TTS_API_KEY in VicPro Supabase Edge Function secrets." }, 503);
       const voice = googleVoices.find((item: any) => item.shortName === voiceId);
       if (!voice) return jsonResponse({ error: "That Google voice is no longer available. Refresh the online voice list and choose another." }, 404);
       const response = await fetch("https://texttospeech.googleapis.com/v1/text:synthesize?key=" + encodeURIComponent(googleKey), {
@@ -425,7 +496,7 @@ Deno.serve(async (request: Request) => {
       });
       if (!response.ok) {
         console.error("VicPro Google voice synthesis failed", response.status);
-        return jsonResponse({ error: "Google Cloud could not generate speech for this text. Try another voice or try again later." }, 502);
+        return jsonResponse({ error: "Google Cloud could not generate speech for this text. Check its API key, billing and quota, or try another voice." }, 502);
       }
       const generated = await response.json();
       if (typeof generated?.audioContent !== "string" || !generated.audioContent) {
@@ -437,13 +508,17 @@ Deno.serve(async (request: Request) => {
       return audioResponse(bytes);
     }
 
-    if (!edgeVoices.some((voice: any) => voice.ShortName === voiceId)) {
-      return jsonResponse({ error: "That Microsoft online voice is no longer available. Refresh the online voice list and choose another." }, 404);
+    // Older installations saved Microsoft's browser/Edge catalogue IDs. Route
+    // those legacy IDs through the supported Azure REST provider when configured.
+    if (!azureConfigured) {
+      return jsonResponse({
+        error: "Microsoft Edge's unofficial browser speech endpoint is being throttled and is no longer used by VicPro. Configure an Azure Speech key and region, or choose a Google Cloud voice, to use neural voices consistently across browsers and devices.",
+      }, 503);
     }
-    const audio = await synthesizeMicrosoftSpeech(text, voiceId);
+    const audio = await synthesizeAzureSpeech(text, voiceId, azureKey, azureRegion);
     return audioResponse(audio);
   } catch (error) {
-    console.error("VicPro online voice request failed", error);
+    console.error("VicPro cloud voice request failed", error);
     const detail = String((error as any)?.message || "").slice(0, 220);
     return jsonResponse({
       error: detail
