@@ -1,7 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-// Deliberate release gate: no customer prompt can be sent until an explicitly approved release changes this to true.\nconst LIVE_PAYMENT_RELEASED = false;\n\nconst corsHeaders = {
+// Deliberate release gate: no customer prompt can be sent until an explicitly approved release changes this to true.
+const LIVE_PAYMENT_RELEASED = false;
+
+const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
