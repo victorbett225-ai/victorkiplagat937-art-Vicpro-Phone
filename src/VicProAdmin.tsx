@@ -35,6 +35,8 @@ function errorText(error: any, fallback: string) {
 export default function VicProAdmin({ client, onClose }: Props) {
   const [section, setSection] = useState<"ai" | "platform" | "plans" | "payments" | "users" | "owners">("ai");
   const [settings, setSettings] = useState<AdminSettings | null>(null);
+  const [adminRole, setAdminRole] = useState<"primary_owner" | "super_admin" | null>(null);
+  const [canManageBilling, setCanManageBilling] = useState(false);
   const [platform, setPlatform] = useState<PlatformSettings | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [owners, setOwners] = useState<Owner[]>([]);
@@ -62,6 +64,8 @@ export default function VicProAdmin({ client, onClose }: Props) {
       setError("This account has not been authorised as a VicPro Super Admin.");
       setLoading(false); return;
     }
+    setAdminRole(data.adminRole || data.role || null);
+    setCanManageBilling(data.canManageBilling === true);
     setSettings(data.settings);
     setPlatform(data.platform || null);
     setPlans(Array.isArray(data.plans) ? data.plans : []);
@@ -175,7 +179,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
     <header className="vicpro-admin-heading">
       <div className="vicpro-admin-title-row">
         <span className="vicpro-admin-icon"><ShieldCheck aria-hidden="true" /></span>
-        <div><h3 id="vicpro-admin-title">VicPro Super Admin Dashboard</h3><p>Owner controls for AI access, subscriptions and service readiness.</p></div>
+        <div><h3 id="vicpro-admin-title">{adminRole === "primary_owner" ? "VicPro Primary Owner Dashboard" : "VicPro Super Admin Dashboard"}</h3><p>{adminRole === "primary_owner" ? "Primary Owner account — full control of VicPro settings, AI allowances and subscription prices." : "Super Admin account — service operations and user management. Subscription pricing and global AI allowances remain under the Primary Owner."}</p></div>
       </div>
       <button type="button" className="secondary-action" onClick={onClose}><X aria-hidden="true" /> Close dashboard</button>
     </header>
@@ -193,20 +197,21 @@ export default function VicProAdmin({ client, onClose }: Props) {
       {section === "ai" && settings && <div className="vicpro-admin-section">
         <h4>Daily AI allowance controls</h4>
         <p className="muted">These values apply separately to each signed-in account. Limits reset automatically at midnight in Kenya time. Reinstalling or signing in on another device does not reset usage.</p>
+        {!canManageBilling && <div className="vicpro-admin-note"><b>Primary Owner control</b><span>Only victorbett225@gmail.com can change global daily AI allowances. You can view the current limits here.</span></div>}
         <label className="vicpro-admin-toggle">
           <span><b>Enforce daily AI limits</b><small>Turn this on to apply free and subscription allowances. Turn it off to temporarily allow unrestricted AI requests.</small></span>
-          <input type="checkbox" checked={settings.limits_enabled} onChange={event => setSettings({ ...settings, limits_enabled: event.target.checked })} />
+          <input type="checkbox" checked={settings.limits_enabled} disabled={!canManageBilling} onChange={event => setSettings({ ...settings, limits_enabled: event.target.checked })} />
         </label>
         <div className="vicpro-admin-grid">
           <label>Free AI Assistant requests per day
-            <input type="number" min="0" max="100000" step="1" value={settings.free_assistant_daily_limit} onChange={event => setSettings({ ...settings, free_assistant_daily_limit: Math.max(0, Number(event.target.value) || 0) })} />
+            <input type="number" min="0" max="100000" step="1" disabled={!canManageBilling} value={settings.free_assistant_daily_limit} onChange={event => setSettings({ ...settings, free_assistant_daily_limit: Math.max(0, Number(event.target.value) || 0) })} />
           </label>
           <label>Free AI Describer requests per day
-            <input type="number" min="0" max="100000" step="1" value={settings.free_describer_daily_limit} onChange={event => setSettings({ ...settings, free_describer_daily_limit: Math.max(0, Number(event.target.value) || 0) })} />
+            <input type="number" min="0" max="100000" step="1" disabled={!canManageBilling} value={settings.free_describer_daily_limit} onChange={event => setSettings({ ...settings, free_describer_daily_limit: Math.max(0, Number(event.target.value) || 0) })} />
           </label>
         </div>
         <div className="vicpro-admin-note"><b>Midnight reset</b><span>Daily allowance date: Africa/Nairobi. Reset happens at 00:00 EAT, not according to the user's device clock.</span></div>
-        <button type="button" className="primary" disabled={saving} onClick={() => void saveSettings()}><Save aria-hidden="true" /> {saving ? "Saving…" : "Save AI limits"}</button>
+        <button type="button" className="primary" disabled={saving || !canManageBilling} onClick={() => void saveSettings()}><Save aria-hidden="true" /> {saving ? "Saving…" : "Save AI limits"}</button>
       </div>}
 
       {section === "platform" && platform && <div className="vicpro-admin-section">
@@ -249,22 +254,23 @@ export default function VicProAdmin({ client, onClose }: Props) {
 
       {section === "plans" && <div className="vicpro-admin-section">
         <h4>Optional subscription durations</h4>
-        <p className="muted">Users can remain on the free plan. You set each paid plan's price and its two separate daily AI allowances. Purchases do not renew automatically.</p>
+        <p className="muted">Users can remain on the free plan. Paid durations are one day, one week, one month and one year. The Primary Owner sets the KES prices and separate daily AI allowances. Purchases do not renew automatically.</p>
+        {!canManageBilling && <div className="vicpro-admin-note"><b>Primary Owner billing control</b><span>You can view the paid plans, but only victorbett225@gmail.com can change their prices, allowances or availability.</span></div>}
         <div className="vicpro-plan-grid">
           {plans.map(plan => <article className="vicpro-plan-admin-card" key={plan.code}>
             <div className="vicpro-plan-admin-head"><h5>{plan.display_name}</h5><span>{plan.duration_days} day{plan.duration_days === 1 ? "" : "s"}</span></div>
             <label>Price (KES)
-              <input type="number" min="1" step="1" value={plan.price_kes ?? ""} placeholder="Enter price" onChange={event => updatePlan(plan.code, { price_kes: event.target.value === "" ? null : Math.max(1, Number(event.target.value) || 1) })} />
+              <input type="number" min="1" step="1" disabled={!canManageBilling} value={plan.price_kes ?? ""} placeholder="Enter price" onChange={event => updatePlan(plan.code, { price_kes: event.target.value === "" ? null : Math.max(1, Number(event.target.value) || 1) })} />
             </label>
             <label>AI Assistant requests per day
-              <input type="number" min="-1" step="1" value={plan.assistant_daily_limit} onChange={event => updatePlan(plan.code, { assistant_daily_limit: Number(event.target.value) })} />
+              <input type="number" min="-1" step="1" disabled={!canManageBilling} value={plan.assistant_daily_limit} onChange={event => updatePlan(plan.code, { assistant_daily_limit: Number(event.target.value) })} />
             </label>
             <label>AI Describer requests per day
-              <input type="number" min="-1" step="1" value={plan.describer_daily_limit} onChange={event => updatePlan(plan.code, { describer_daily_limit: Number(event.target.value) })} />
+              <input type="number" min="-1" step="1" disabled={!canManageBilling} value={plan.describer_daily_limit} onChange={event => updatePlan(plan.code, { describer_daily_limit: Number(event.target.value) })} />
             </label>
-            <label className="vicpro-admin-check"><input type="checkbox" checked={plan.describer_enabled} onChange={event => updatePlan(plan.code, { describer_enabled: event.target.checked })} /> Include AI Describer</label>
-            <label className="vicpro-admin-check"><input type="checkbox" checked={plan.enabled} disabled={!plan.price_kes || plan.price_kes < 1} onChange={event => updatePlan(plan.code, { enabled: event.target.checked })} /> Make this plan available to users</label>
-            <button type="button" className="secondary-action" disabled={savingPlan === plan.code || !plan.price_kes} onClick={() => void savePlan(plan)}><Save aria-hidden="true" /> {savingPlan === plan.code ? "Saving…" : "Save " + plan.code + " plan"}</button>
+            <label className="vicpro-admin-check"><input type="checkbox" checked={plan.describer_enabled} disabled={!canManageBilling} onChange={event => updatePlan(plan.code, { describer_enabled: event.target.checked })} /> Include AI Describer</label>
+            <label className="vicpro-admin-check"><input type="checkbox" checked={plan.enabled} disabled={!canManageBilling || !plan.price_kes || plan.price_kes < 1} onChange={event => updatePlan(plan.code, { enabled: event.target.checked })} /> Make this plan available to users</label>
+            <button type="button" className="secondary-action" disabled={!canManageBilling || savingPlan === plan.code || !plan.price_kes} onClick={() => void savePlan(plan)}><Save aria-hidden="true" /> {savingPlan === plan.code ? "Saving…" : "Save " + plan.code + " plan"}</button>
           </article>)}
         </div>
         <p className="vicpro-admin-note"><b>Limit values:</b><span>Use 0 to block that feature on the plan. Use -1 to allow unlimited daily requests for that feature. Keep both allowances positive unless you intentionally want to block one.</span></p>
@@ -312,7 +318,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
                 <span>{user.email || "No email address"}</span>
                 <small>{user.email_verified ? "Email verified" : "Email not verified"} · Created {new Date(user.created_at).toLocaleDateString("en-KE")}</small>
                 <small>{user.last_sign_in_at ? "Last sign-in " + new Date(user.last_sign_in_at).toLocaleString("en-KE") : "Has not signed in yet"}</small>
-                {user.is_owner || user.role === "super_admin" ? <span className="status-ready">Super Admin owner — protected</span> : suspended ? <span className="status-pending">Suspended from new sign-ins</span> : <span className="status-ready">Active account</span>}
+                {user.is_owner ? <span className="status-ready">Primary Owner — protected</span> : user.role === "super_admin" ? <span className="status-ready">Super Admin — protected</span> : suspended ? <span className="status-pending">Suspended from new sign-ins</span> : <span className="status-ready">Active account</span>}
               </div>
               {!user.is_owner && user.role !== "super_admin" && <button type="button" className={suspended ? "secondary-action" : "danger-action"} disabled={userActionId === user.id} onClick={() => void setUserAccess(user, suspended ? "restore" : "suspend")}>
                 {userActionId === user.id ? "Saving…" : suspended ? "Restore sign-in" : "Suspend account"}
@@ -325,12 +331,12 @@ export default function VicProAdmin({ client, onClose }: Props) {
 
       {section === "owners" && <div className="vicpro-admin-section">
         <h4>Approved VicPro owner accounts</h4>
-        <p className="muted">Only these verified accounts are granted the Super Admin role. The role is held in server-managed account metadata, not editable profile fields.</p>
+        <p className="muted">Victor Bett’s Gmail account is the Primary Owner. The Outlook account is the secondary Super Admin. Their permissions are stored in server-managed account metadata, not editable profile fields.</p>
         <div className="vicpro-owner-list">
           {owners.map(owner => <article key={owner.email} className="vicpro-owner-row">
             <ShieldCheck aria-hidden="true" />
             <div><b>{owner.email}</b><small>{owner.registered ? (owner.email_verified ? "Account registered and email verified" : "Account exists but email verification is pending") : "Account has not been registered yet"}</small></div>
-            <span className={owner.role === "super_admin" ? "status-ready" : "status-pending"}>{owner.role === "super_admin" ? "Super Admin" : owner.role === "not_registered" ? "Not registered" : "Pending"}</span>
+            <span className={owner.role === "primary_owner" || owner.role === "super_admin" ? "status-ready" : "status-pending"}>{owner.role === "primary_owner" ? "Primary Owner" : owner.role === "super_admin" ? "Super Admin" : owner.role === "not_registered" ? "Not registered" : "Pending"}</span>
           </article>)}
         </div>
         <button type="button" className="secondary-action" onClick={() => void load()}><RefreshCw aria-hidden="true" /> Refresh owner status</button>
