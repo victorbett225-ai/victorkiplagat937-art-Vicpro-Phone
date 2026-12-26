@@ -6,6 +6,16 @@ create table if not exists public.vicpro_verified_phone_numbers (
   updated_at timestamptz not null default now()
 );
 
+-- Preserve numbers that Supabase Auth had already confirmed before this optional flow.
+insert into public.vicpro_verified_phone_numbers (user_id, phone_number, verified_at, updated_at)
+select p.id, p.phone, coalesce(u.phone_confirmed_at, now()), now()
+from public.profiles p
+join auth.users u on u.id = p.id
+where nullif(trim(p.phone), '') is not null
+  and u.phone_confirmed_at is not null
+  and u.phone = p.phone
+on conflict (user_id) do nothing;
+
 create table if not exists public.vicpro_phone_otp_attempts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
