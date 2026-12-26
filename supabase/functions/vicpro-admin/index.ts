@@ -8,6 +8,8 @@ const corsHeaders = {
   "Cache-Control": "no-store",
 };
 const OWNER_EMAILS = new Set(["victorbett225@gmail.com", "vicprophone@outlook.com"]);
+// Keep paid SMS verification disabled until the owner explicitly approves its release.
+const PHONE_OTP_RELEASED = false;
 // Keep production payments unavailable until the owner explicitly approves the release.
 const LIVE_PAYMENT_RELEASED = false;
 const PLAN_DURATIONS: Record<string, number> = { day: 1, week: 7, month: 30, year: 365 };
@@ -119,9 +121,10 @@ Deno.serve(async (request: Request) => {
       && Boolean(Deno.env.get("DARAJA_PASSKEY"))
       && Boolean(Deno.env.get("DARAJA_MODE"))
       && Boolean(Deno.env.get("SUPABASE_URL"));
-    const smsReady = Deno.env.get("VICPRO_PHONE_OTP_ENABLED") === "true"
+    const smsReady = PHONE_OTP_RELEASED && Deno.env.get("VICPRO_PHONE_OTP_ENABLED") === "true"
       && Boolean(Deno.env.get("AFRICASTALKING_API_KEY"))
-      && Boolean(Deno.env.get("AFRICASTALKING_USERNAME"));
+      && Boolean(Deno.env.get("AFRICASTALKING_USERNAME"))
+      && (Deno.env.get("VICPRO_OTP_SECRET") || "").length >= 32;
     return jsonResponse({
       isSuperAdmin: true, role: "super_admin", settings, plans: plans || [], owners: ownerStatuses,
       integrations: {
