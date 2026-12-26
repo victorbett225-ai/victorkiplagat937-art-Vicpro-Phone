@@ -73,6 +73,9 @@ function configureExternalLinks(win: BrowserWindow) {
 
 
 function showMainWindow() {
+  // A second-instance launch, tray click or protocol callback can reopen an already
+  // running app. Recheck missing links on every foreground request, not only first boot.
+  if (process.platform === 'win32' && app.isReady()) ensureWindowsShortcuts();
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
@@ -83,7 +86,7 @@ function showMainWindow() {
 }
 
 function ensureWindowsShortcuts() {
-  if (process.platform !== 'win32' || !app.isPackaged) return;
+  if (process.platform !== 'win32' || !app.isPackaged || !app.isReady()) return;
   const executable = app.getPath('exe');
   const shortcutOptions = {
     target: executable,
