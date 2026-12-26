@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { generateSpeech, getVoices } from "npm:@bestcodes/edge-tts@3.0.1";
+import { MsEdgeTTS, OUTPUT_FORMAT } from "npm:msedge-tts@2.1.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,11 +23,44 @@ let googleVoiceCacheAt = 0;
 
 async function loadEdgeVoices() {
   if (edgeVoiceCache.length && Date.now() - edgeVoiceCacheAt < 30 * 60 * 1000) return edgeVoiceCache;
-  const result = await getVoices();
-  if (!Array.isArray(result) || !result.length) throw new Error("The Microsoft online voice service returned an empty catalogue.");
-  edgeVoiceCache = result;
-  edgeVoiceCacheAt = Date.now();
-  return edgeVoiceCache;
+  // msedge-tts 2.1.1 implements Microsoft's current Sec-MS-GEC v2
+  // handshake. Voice discovery remains HTTP and does not open a speech socket.
+  const client = new MsEdgeTTS({ connectionTimeoutMs: 12000, synthesisTimeoutMs: 60000 });
+  try {
+    const result = await client.getVoices();
+    if (!Array.isArray(result) || !result.length) throw new Error("The Microsoft online voice service returned an empty catalogue.");
+    edgeVoiceCache = result;
+    edgeVoiceCacheAt = Date.now();
+    return edgeVoiceCache;
+  } finally {
+    client.close();
+  }
+}
+
+async function synthesizeMicrosoftSpeech(text: string, voiceId: string): Promise<Uint8Array> {
+  const client = new MsEdgeTTS({ connectionTimeoutMs: 15000, synthesisTimeoutMs: 60000 });
+  try {
+    await client.setMetadata(voiceId, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+    const { audioStream } = client.toStream(text);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    for await (const chunk of audioStream as any) {
+      const bytes = chunk instanceof Uint8Array ? new Uint8Array(chunk) : new Uint8Array(chunk);
+      totalBytes += bytes.byteLength;
+      if (totalBytes > 12 * 1024 * 1024) throw new Error("The generated voice audio exceeded the allowed size.");
+      chunks.push(bytes);
+    }
+    if (!totalBytes) throw new Error("Microsoft Edge TTS returned an empty audio stream.");
+    const result = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      result.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return result;
+  } finally {
+    client.close();
+  }
 }
 
 async function loadGoogleVoices(apiKey: string) {
@@ -156,10 +189,15 @@ Deno.serve(async (request: Request) => {
     if (!edgeVoices.some((voice: any) => voice.ShortName === voiceId)) {
       return jsonResponse({ error: "That Microsoft online voice is no longer available. Refresh the online voice list and choose another." }, 404);
     }
-    const audio = await generateSpeech({ text, voice: voiceId });
-    return audioResponse(new Uint8Array(audio));
+    const audio = await synthesizeMicrosoftSpeech(text, voiceId);
+    return audioResponse(audio);
   } catch (error) {
     console.error("VicPro online voice request failed", error);
-    return jsonResponse({ error: "The online voice service is temporarily unavailable. Refresh the voice list or try again later." }, 502);
+    const detail = String((error as any)?.message || "").slice(0, 220);
+    return jsonResponse({
+      error: detail
+        ? "The online voice service could not generate audio: " + detail
+        : "The online voice service is temporarily unavailable. Refresh the voice list or try again later.",
+    }, 502);
   }
 });
