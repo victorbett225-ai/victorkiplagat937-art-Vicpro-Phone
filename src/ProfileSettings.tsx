@@ -143,7 +143,7 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
   }
 
   async function completePhoneVerification(){
-    if(!phoneAttemptId||!/^\\d{6}$/.test(phoneCode.trim())){setPhoneError('Enter the six-digit code sent to your phone.');return;}
+    if(!phoneAttemptId||!/^\d{6}$/.test(phoneCode.trim())){setPhoneError('Enter the six-digit code sent to your phone.');return;}
     setPhoneBusy(true);setPhoneError('');setPhoneNotice('');
     const {data,error:invokeError}=await client.functions.invoke('vicpro-phone-verification',{
       body:{action:'verify',attempt_id:phoneAttemptId,code:phoneCode.trim()}
@@ -272,7 +272,7 @@ export default function ProfileSettings({client,userId,email,profile,contacts,on
       {phoneStatusLoading&&<p className="muted" role="status">Checking phone verification status…</p>}
       {phoneError&&<p className="profile-message error" role="alert">{phoneError}</p>}
       {phoneNotice&&<p className="profile-message" role="status" aria-live="polite">{phoneNotice}</p>}
-      {phoneAttemptId&&<div className="settings-row"><div><label htmlFor="profile-phone-code">Six-digit verification code</label><p className="muted">The code expires after 5 minutes. Do not share it with anyone.</p></div><input id="profile-phone-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneCode} onChange={event=>setPhoneCode(event.target.value.replace(/\\D/g,'').slice(0,6))}/><button type="button" className="primary" disabled={phoneBusy||phoneCode.trim().length!==6} onClick={()=>void completePhoneVerification()}>{phoneBusy?'Verifying…':'Verify phone number'}</button></div>}
+      {phoneAttemptId&&<div className="settings-row"><div><label htmlFor="profile-phone-code">Six-digit verification code</label><p className="muted">The code expires after 5 minutes. Do not share it with anyone.</p></div><input id="profile-phone-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneCode} onChange={event=>setPhoneCode(event.target.value.replace(/\D/g,'').slice(0,6))}/><button type="button" className="primary" disabled={phoneBusy||phoneCode.trim().length!==6} onClick={()=>void completePhoneVerification()}>{phoneBusy?'Verifying…':'Verify phone number'}</button></div>}
       <div className="settings-row"><div><label htmlFor="profile-visibility">Profile visibility</label><p className="muted">Choose who can view your profile picture and profile information.</p></div><select id="profile-visibility" value={visibility} onChange={event=>{const value=event.target.value as 'public'|'contacts'|'private';setVisibility(value);void saveProfileField('profile_visibility',value);}}><option value="public">Public</option><option value="contacts">Saved contacts</option><option value="private">Private</option></select></div>
     </section>
     <section className="profile-card" aria-labelledby="status-compose-title">
