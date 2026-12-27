@@ -1833,7 +1833,7 @@ async function stopLiveVisionConversation(announce=true){
  if(announce&&wasActive)setAnnouncement('Live Vision Conversation stopped. The camera and live microphone listening have been turned off.');
 }
 async function sendLiveVisionFrameUpdate(){
- if(!assistantLiveVisionActiveRef.current||assistantRequestInFlightRef.current)return;
+ if(!assistantLiveVisionActiveRef.current||assistantRequestInFlightRef.current||!!assistantReadingKeyRef.current)return;
  if(assistantVoiceSilenceTimerRef.current!==null)return;
  const image=captureVisualFrame(describerCameraVideoRef.current);
  if(!image){setAssistantLiveVisionStatus('Live Vision Conversation is on. Waiting for the camera preview to become ready.');return;}
