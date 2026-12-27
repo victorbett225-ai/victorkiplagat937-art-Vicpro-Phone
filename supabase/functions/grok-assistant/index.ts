@@ -133,26 +133,40 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ code: "AI_FEATURE_DISABLED", error: "VicPro AI Assistant is temporarily unavailable. Please try again later." }, 503);
     }
     const feature = visualImage ? "describer" : "assistant";
-    const { data: quota, error: quotaError } = await serviceClient.rpc("reserve_vicpro_ai_request", {
-      p_user_id: userData.user.id,
-      p_feature: feature,
-    });
-    if (quotaError || !quota) {
-      console.error("VicPro AI quota reservation failed:", quotaError?.message || "No reservation response.");
-      return jsonResponse({ code: "AI_LIMIT_SERVICE_UNAVAILABLE", error: "VicPro could not verify your daily AI allowance. Please try again shortly." }, 503);
-    }
-    aiQuota = quota;
-    if (quota.allowed !== true) {
-      return jsonResponse({
-        code: "AI_DAILY_LIMIT_REACHED",
+    if (isOwner) {
+      // Super-admin exemption applies only to usage quotas. The system prompt and all safety rules below still apply.
+      aiQuota = {
+        allowed: true,
         feature,
-        usage: quota,
-        error: feature === "describer"
-          ? "You have reached your daily VicPro AI Describer limit. Subscribe to get more descriptions and advanced AI features."
-          : "You have reached your daily VicPro AI Assistant limit. Subscribe to get more questions and advanced AI features.",
-      }, 429);
+        used: 0,
+        daily_limit: -1,
+        remaining: -1,
+        unlimited: true,
+        super_admin: true,
+        plan_code: "super_admin",
+      };
+    } else {
+      const { data: quota, error: quotaError } = await serviceClient.rpc("reserve_vicpro_ai_request", {
+        p_user_id: userData.user.id,
+        p_feature: feature,
+      });
+      if (quotaError || !quota) {
+        console.error("VicPro AI quota reservation failed:", quotaError?.message || "No reservation response.");
+        return jsonResponse({ code: "AI_LIMIT_SERVICE_UNAVAILABLE", error: "VicPro could not verify your daily AI allowance. Please try again shortly." }, 503);
+      }
+      aiQuota = quota;
+      if (quota.allowed !== true) {
+        return jsonResponse({
+          code: "AI_DAILY_LIMIT_REACHED",
+          feature,
+          usage: quota,
+          error: feature === "describer"
+            ? "You have reached your daily VicPro AI Describer limit. Subscribe to get more descriptions and advanced AI features."
+            : "You have reached your daily VicPro AI Assistant limit. Subscribe to get more questions and advanced AI features.",
+        }, 429);
+      }
+      reservation = { user_id: userData.user.id, feature, usage_date: String(quota.usage_date) };
     }
-    reservation = { user_id: userData.user.id, feature, usage_date: String(quota.usage_date) };
 
     const visualInstruction = visualImage
       ? (visualMode === "live-camera"
