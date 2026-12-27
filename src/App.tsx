@@ -396,7 +396,7 @@ export default function App(){
  useEffect(()=>{const root=document.documentElement;const apply=()=>{const resolved=theme==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):theme;root.dataset.theme=resolved;};apply();const media=window.matchMedia('(prefers-color-scheme: dark)');media.addEventListener?.('change',apply);return()=>media.removeEventListener?.('change',apply);},[theme]);
  useEffect(()=>{void readLocalSound('group').then(saved=>{if(saved)setCustomGroupName(saved.fileName);});},[]);
  useEffect(()=>{if(localStorage.getItem('vicpro-message-sound-version')==='2')return;const oldSent=localStorage.getItem('vicpro-sent-sound');const oldReceived=localStorage.getItem('vicpro-received-sound');if(!oldSent||oldSent==='sent'){setSentSound('soft');localStorage.setItem('vicpro-sent-sound','soft');}if(!oldReceived||oldReceived==='received'){setReceivedSound('bell');localStorage.setItem('vicpro-received-sound','bell');}localStorage.setItem('vicpro-message-sound-version','2');},[]);
- const conversationRegionRef=useRef<HTMLElement|null>(null),messageContextMenuRef=useRef<HTMLDivElement|null>(null),messageMenuButtonRefs=useRef<Record<string,HTMLButtonElement|null>>({}),addressBookSyncInFlightRef=useRef<Promise<void>|null>(null),accountMenuSummaryRef=useRef<HTMLElement|null>(null),pc=useRef<RTCPeerConnection|null>(null),localStream=useRef<MediaStream|null>(null),remoteAudio=useRef<HTMLAudioElement>(null),remoteVideo=useRef<HTMLVideoElement>(null),localVideo=useRef<HTMLVideoElement>(null),voicePreviewRef=useRef<HTMLAudioElement>(null),voiceMessageAudioRefs=useRef<Record<string,HTMLAudioElement|null>>({}),channel=useRef<any>(null),callPeer=useRef<{id:string;conversationId:string;callId:string}|null>(null),pendingCandidates=useRef<RTCIceCandidateInit[]>([]),preCallCandidates=useRef<Record<string,RTCIceCandidateInit[]>>({}),answerCallButton=useRef<HTMLButtonElement>(null),endCallButton=useRef<HTMLButtonElement>(null),dialogReturnFocus=useRef<HTMLElement|null>(null),messageInputRef=useRef<HTMLInputElement>(null),attachButtonRef=useRef<HTMLButtonElement>(null),emojiButtonRef=useRef<HTMLButtonElement>(null),fileInputRef=useRef<HTMLInputElement>(null),ringtoneAudioRef=useRef<AudioContext|null>(null),customRingtoneAudioRef=useRef<HTMLAudioElement|null>(null),ringtoneGenerationRef=useRef(0),ringtoneIntervalRef=useRef<number|null>(null),previewAudioRef=useRef<HTMLAudioElement|null>(null),previewContextRef=useRef<AudioContext|null>(null),previewTimeoutRef=useRef<number|null>(null),previewObjectUrlRef=useRef<string|null>(null),screenSenderRef=useRef<RTCRtpSender|null>(null),screenStreamRef=useRef<MediaStream|null>(null),callTimeoutRef=useRef<number|null>(null),callShortcutTimerRef=useRef<number|null>(null),speechVoicesRef=useRef<SpeechSynthesisVoice[]>([]),outgoingToneContextRef=useRef<AudioContext|null>(null),outgoingToneAudioRef=useRef<HTMLAudioElement|null>(null),outgoingToneIntervalRef=useRef<number|null>(null),outgoingToneGenerationRef=useRef(0),assistantInputRef=useRef<HTMLTextAreaElement>(null),assistantFileInputRef=useRef<HTMLInputElement>(null),assistantMenuButtonRefs=useRef<Array<HTMLButtonElement|null>>([]),googleImportRunningRef=useRef(false),voiceRecorderRef=useRef<MediaRecorder|null>(null),voiceRecorderStreamRef=useRef<MediaStream|null>(null),voiceChunksRef=useRef<Blob[]>([]),voiceCancelledRef=useRef(false),assistantRecognitionRef=useRef<any>(null),assistantDictationTextRef=useRef(''),assistantDictationBaseRef=useRef(''),assistantDictationFailedRef=useRef(false),assistantDictationCancelledRef=useRef(false),assistantDictationStopRequestedRef=useRef(false),assistantVoiceModeRef=useRef(false),assistantVoiceSilenceTimerRef=useRef<number|null>(null),assistantVoiceLastReplyRef=useRef(''),assistantChatsRef=useRef<AssistantChatSummary[]>([]),assistantUtteranceRef=useRef<SpeechSynthesisUtterance|null>(null),assistantReadingKeyRef=useRef<string|null>(null),assistantVoiceRefreshGenerationRef=useRef(0),assistantOnlineAudioRef=useRef<AssistantOnlineAudioPlayback|null>(null),assistantOnlineAudioContextRef=useRef<AudioContext|null>(null),assistantDictationRecorderRef=useRef<MediaRecorder|null>(null),assistantDictationStreamRef=useRef<MediaStream|null>(null),assistantDictationChunksRef=useRef<Blob[]>([]),assistantScreenStreamRef=useRef<MediaStream|null>(null),assistantScreenVideoRef=useRef<HTMLVideoElement|null>(null),describerCameraStreamRef=useRef<MediaStream|null>(null),describerCameraVideoRef=useRef<HTMLVideoElement|null>(null),assistantLiveVisionTimerRef=useRef<number|null>(null),assistantLiveVisionActiveRef=useRef(false),assistantRequestInFlightRef=useRef(false),assistantQueuedMessageRef=useRef<{content:string;forceReadAloud:boolean}|null>(null),assistantLiveVisionLastDescriptionRef=useRef('');
+ const conversationRegionRef=useRef<HTMLElement|null>(null),messageContextMenuRef=useRef<HTMLDivElement|null>(null),messageMenuButtonRefs=useRef<Record<string,HTMLButtonElement|null>>({}),addressBookSyncInFlightRef=useRef<Promise<void>|null>(null),accountMenuSummaryRef=useRef<HTMLElement|null>(null),pc=useRef<RTCPeerConnection|null>(null),localStream=useRef<MediaStream|null>(null),remoteAudio=useRef<HTMLAudioElement>(null),remoteVideo=useRef<HTMLVideoElement>(null),localVideo=useRef<HTMLVideoElement>(null),voicePreviewRef=useRef<HTMLAudioElement>(null),voiceMessageAudioRefs=useRef<Record<string,HTMLAudioElement|null>>({}),channel=useRef<any>(null),callPeer=useRef<{id:string;conversationId:string;callId:string}|null>(null),pendingCandidates=useRef<RTCIceCandidateInit[]>([]),preCallCandidates=useRef<Record<string,RTCIceCandidateInit[]>>({}),answerCallButton=useRef<HTMLButtonElement>(null),endCallButton=useRef<HTMLButtonElement>(null),dialogReturnFocus=useRef<HTMLElement|null>(null),messageInputRef=useRef<HTMLInputElement>(null),attachButtonRef=useRef<HTMLButtonElement>(null),emojiButtonRef=useRef<HTMLButtonElement>(null),fileInputRef=useRef<HTMLInputElement>(null),ringtoneAudioRef=useRef<AudioContext|null>(null),customRingtoneAudioRef=useRef<HTMLAudioElement|null>(null),ringtoneGenerationRef=useRef(0),ringtoneIntervalRef=useRef<number|null>(null),previewAudioRef=useRef<HTMLAudioElement|null>(null),previewContextRef=useRef<AudioContext|null>(null),previewTimeoutRef=useRef<number|null>(null),previewObjectUrlRef=useRef<string|null>(null),screenSenderRef=useRef<RTCRtpSender|null>(null),screenStreamRef=useRef<MediaStream|null>(null),callTimeoutRef=useRef<number|null>(null),callShortcutTimerRef=useRef<number|null>(null),speechVoicesRef=useRef<SpeechSynthesisVoice[]>([]),outgoingToneContextRef=useRef<AudioContext|null>(null),outgoingToneAudioRef=useRef<HTMLAudioElement|null>(null),outgoingToneIntervalRef=useRef<number|null>(null),outgoingToneGenerationRef=useRef(0),assistantInputRef=useRef<HTMLTextAreaElement>(null),assistantFileInputRef=useRef<HTMLInputElement>(null),assistantMenuButtonRefs=useRef<Array<HTMLButtonElement|null>>([]),googleImportRunningRef=useRef(false),voiceRecorderRef=useRef<MediaRecorder|null>(null),voiceRecorderStreamRef=useRef<MediaStream|null>(null),voiceChunksRef=useRef<Blob[]>([]),voiceCancelledRef=useRef(false),assistantRecognitionRef=useRef<any>(null),assistantDictationTextRef=useRef(''),assistantDictationBaseRef=useRef(''),assistantDictationFailedRef=useRef(false),assistantDictationCancelledRef=useRef(false),assistantDictationStopRequestedRef=useRef(false),assistantVoiceModeRef=useRef(false),assistantVoiceSilenceTimerRef=useRef<number|null>(null),assistantVoiceLastReplyRef=useRef(''),assistantChatsRef=useRef<AssistantChatSummary[]>([]),assistantUtteranceRef=useRef<SpeechSynthesisUtterance|null>(null),assistantReadingKeyRef=useRef<string|null>(null),assistantVoiceRefreshGenerationRef=useRef(0),assistantOnlineAudioRef=useRef<AssistantOnlineAudioPlayback|null>(null),assistantOnlineAudioContextRef=useRef<AudioContext|null>(null),assistantDictationRecorderRef=useRef<MediaRecorder|null>(null),assistantDictationStreamRef=useRef<MediaStream|null>(null),assistantDictationChunksRef=useRef<Blob[]>([]),assistantScreenStreamRef=useRef<MediaStream|null>(null),assistantScreenVideoRef=useRef<HTMLVideoElement|null>(null),describerCameraStreamRef=useRef<MediaStream|null>(null),describerCameraVideoRef=useRef<HTMLVideoElement|null>(null),assistantLiveVisionTimerRef=useRef<number|null>(null),assistantLiveVisionActiveRef=useRef(false),assistantRequestInFlightRef=useRef(false),assistantQueuedMessageRef=useRef<{content:string;forceReadAloud:boolean}|null>(null),assistantLiveVisionLastDescriptionRef=useRef(''),assistantLiveVisionLastFrameSignatureRef=useRef<number[]|null>(null),assistantLiveVisionLastSentAtRef=useRef(0);
  const configured=!!supabase;
  const onlineAssistantLanguages=Array.from(new Set(onlineAssistantVoices.map((voice:any)=>String(voice.locale||'').toLowerCase().split('-')[0]).filter(Boolean)));
  const assistantVoiceLanguageOptions=Array.from(new Set(['en','sw','fr','es','de','nl','fi',...availableAssistantVoices.map(voice=>voice.lang.toLowerCase().split('-')[0]),...onlineAssistantLanguages])).filter(Boolean).sort((a,b)=>a.localeCompare(b));
@@ -1776,6 +1776,26 @@ function captureVisualFrame(video:HTMLVideoElement|null):string|null{
   return image.length<=2500000?image:null;
  }catch{return null;}
 }
+function getLiveVisionFrameSignature(video:HTMLVideoElement|null):number[]|null{
+ if(!video||video.readyState<2||!video.videoWidth||!video.videoHeight)return null;
+ try{
+  const canvas=document.createElement('canvas');canvas.width=32;canvas.height=18;
+  const context=canvas.getContext('2d',{willReadFrequently:true});if(!context)return null;
+  context.drawImage(video,0,0,canvas.width,canvas.height);
+  const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
+  const signature:number[]=[];
+  for(let index=0;index<pixels.length;index+=4){
+   signature.push(Math.round(pixels[index]*0.299+pixels[index+1]*0.587+pixels[index+2]*0.114));
+  }
+  return signature;
+ }catch{return null;}
+}
+function getLiveVisionFrameDifference(previous:number[],current:number[]):number{
+ if(previous.length!==current.length||!current.length)return 1;
+ let totalDifference=0;
+ for(let index=0;index<current.length;index++)totalDifference+=Math.abs(current[index]-previous[index]);
+ return totalDifference/(current.length*255);
+}
 async function startAssistantScreenShare(){
  if(!navigator.mediaDevices?.getDisplayMedia){setAnnouncement('Screen sharing is not supported by this browser or device.');return;}
  try{
@@ -1825,7 +1845,7 @@ async function stopLiveVisionConversation(announce=true){
  const wasActive=assistantLiveVisionActiveRef.current||!!describerCameraStreamRef.current;
  assistantLiveVisionActiveRef.current=false;
  if(assistantLiveVisionTimerRef.current!==null){window.clearInterval(assistantLiveVisionTimerRef.current);assistantLiveVisionTimerRef.current=null;}
- assistantQueuedMessageRef.current=null;assistantLiveVisionLastDescriptionRef.current='';
+ assistantQueuedMessageRef.current=null;assistantLiveVisionLastDescriptionRef.current='';assistantLiveVisionLastFrameSignatureRef.current=null;assistantLiveVisionLastSentAtRef.current=0;
  setAssistantLiveVisionActive(false);setAssistantLiveVisionStatus('Live Vision Conversation is off.');
  if(assistantVoiceModeRef.current)stopAssistantVoiceMode(false);
  if(describerCameraStreamRef.current)stopDescriberCamera(false);
@@ -1835,10 +1855,20 @@ async function stopLiveVisionConversation(announce=true){
 async function sendLiveVisionFrameUpdate(){
  if(!assistantLiveVisionActiveRef.current||assistantRequestInFlightRef.current||!!assistantReadingKeyRef.current)return;
  if(assistantVoiceSilenceTimerRef.current!==null)return;
+ const signature=getLiveVisionFrameSignature(describerCameraVideoRef.current);
+ if(!signature){setAssistantLiveVisionStatus('Live Vision Conversation is on. Waiting for the camera preview to become ready.');return;}
+ const previousSignature=assistantLiveVisionLastFrameSignatureRef.current;
+ if(!previousSignature){assistantLiveVisionLastFrameSignatureRef.current=signature;return;}
+ const sceneDifference=getLiveVisionFrameDifference(previousSignature,signature);
+ if(sceneDifference<0.14)return;
+ const now=Date.now();
+ if(now-assistantLiveVisionLastSentAtRef.current<20000)return;
  const image=captureVisualFrame(describerCameraVideoRef.current);
- if(!image){setAssistantLiveVisionStatus('Live Vision Conversation is on. Waiting for the camera preview to become ready.');return;}
+ if(!image){setAssistantLiveVisionStatus('Live Vision Conversation is on. The camera frame could not be prepared; VicPro will check again.');return;}
+ assistantLiveVisionLastFrameSignatureRef.current=signature;
+ assistantLiveVisionLastSentAtRef.current=now;
  const previous=assistantLiveVisionLastDescriptionRef.current;
- const prompt='Automatic Live Vision camera check. Previous scene description: '+(previous||'No previous scene description is available.')+'. Compare it with this current still frame. Briefly tell me only about meaningful new or changed visible details that this frame supports. Do not claim that something is moving based on one still image. If there is no useful visible change, reply with exactly [NO_UPDATE] and nothing else.';
+ const prompt='Automatic Live Vision camera check. Previous scene description: '+(previous||'No previous scene description is available.')+'. The camera view has changed noticeably since the last AI update. Briefly describe only meaningful visible details in this current still frame. Do not claim that something is moving based on one still image. If the view changed only because of lighting or camera movement and there is no useful new detail, reply with exactly [NO_UPDATE] and nothing else.';
  await sendAssistantMessage(prompt,true,image,'live-camera',true);
 }
 async function startLiveVisionConversation(){
@@ -1859,9 +1889,9 @@ async function startLiveVisionConversation(){
   setAnnouncement('The camera preview is not ready yet. Live Vision Conversation has not started.');
   return;
  }
- assistantLiveVisionActiveRef.current=true;assistantLiveVisionLastDescriptionRef.current='';
+ assistantLiveVisionActiveRef.current=true;assistantLiveVisionLastDescriptionRef.current='';assistantLiveVisionLastFrameSignatureRef.current=getLiveVisionFrameSignature(describerCameraVideoRef.current);assistantLiveVisionLastSentAtRef.current=Date.now();
  setAssistantLiveVisionActive(true);
- setAssistantLiveVisionStatus('Live Vision Conversation is on. VicPro checks a camera still about every 20 seconds. Each check uses your AI Describer allowance and internet data.');
+ setAssistantLiveVisionStatus('Live Vision Conversation is on. VicPro compares small camera samples on this device and only sends a changed scene for AI analysis, no more than once every 20 seconds. Each AI update uses your AI Describer allowance and internet data.');
  setDescriberStatus('Live camera is active. Ask VicPro questions naturally; it will include the latest camera frame while this session is on.');
  const Recognition=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;
  if(Recognition&&!assistantVoiceModeRef.current&&!assistantRecognitionRef.current)toggleAssistantVoiceMode();
@@ -1869,7 +1899,7 @@ async function startLiveVisionConversation(){
   ?'Live Vision Conversation started. The camera is active and voice listening is on. Speak naturally or type a question. VicPro checks the camera about every 20 seconds.'
   :'Live Vision Conversation started. The camera is active and checks for scene updates about every 20 seconds. Speech recognition is not available in this app window, but you can type questions and VicPro will include the current camera view.');
  if(assistantLiveVisionTimerRef.current!==null)window.clearInterval(assistantLiveVisionTimerRef.current);
- assistantLiveVisionTimerRef.current=window.setInterval(()=>{void sendLiveVisionFrameUpdate();},20000);
+ assistantLiveVisionTimerRef.current=window.setInterval(()=>{void sendLiveVisionFrameUpdate();},5000);
  await sendAssistantMessage('Live Vision Conversation has just started. Describe the current visible surroundings.',true,firstImage,'live-camera',true);
 }
 
@@ -2474,7 +2504,7 @@ async function sendAssistantMessage(contentOverride?:string,forceReadAloud=false
   let visualImage=visualImageOverride||null;
   let visualMode:'camera'|'screen'|'live-camera'=visualModeOverride||'camera';
   if(!visualImage&&selectedFile)visualImage=await assistantAttachmentToVisualImage(selectedFile);
-  if(!visualImage&&assistantLiveVisionActiveRef.current){visualImage=captureVisualFrame(describerCameraVideoRef.current);if(visualImage)visualMode='live-camera';else setAnnouncement('The camera is still starting. VicPro will answer without a camera image this time.');}
+  if(!visualImage&&assistantLiveVisionActiveRef.current){visualImage=captureVisualFrame(describerCameraVideoRef.current);if(visualImage){visualMode='live-camera';assistantLiveVisionLastFrameSignatureRef.current=getLiveVisionFrameSignature(describerCameraVideoRef.current);assistantLiveVisionLastSentAtRef.current=Date.now();}else setAnnouncement('The camera is still starting. VicPro will answer without a camera image this time.');}
   if(!visualImage&&assistantScreenSharing){visualImage=captureVisualFrame(assistantScreenVideoRef.current);visualMode='screen';if(!visualImage)setAnnouncement('The shared screen is still connecting. VicPro will answer this voice turn without a screenshot; try again after the preview loads.');}
   const outgoing=[...assistantMessages.slice(-19),{role:'user' as const,content:content||'Please describe the attached image.'}].slice(-20);
   if(!isLiveVisionUpdate){setAssistantMessages(old=>[...old,{role:'user',content:content||'Please describe the attached image.'}]);setAssistantDraft('');setAssistantAttachmentFile(null);if(assistantFileInputRef.current)assistantFileInputRef.current.value='';}
@@ -2491,7 +2521,7 @@ async function sendAssistantMessage(contentOverride?:string,forceReadAloud=false
   const replyText=data.reply.trim();
   if(isLiveVisionUpdate&&!assistantLiveVisionActiveRef.current)return;
   if(isLiveVisionUpdate&&/^\[NO_UPDATE\]$/i.test(replyText)){setAssistantLiveVisionStatus('Live Vision Conversation is active. No important change was detected in the latest camera view.');return;}
-  if(visualMode==='live-camera'&&assistantLiveVisionActiveRef.current){assistantLiveVisionLastDescriptionRef.current=replyText.slice(0,1400);setAssistantLiveVisionStatus('Live Vision Conversation is active. Latest camera description received. Another check is due in about 20 seconds.');}
+  if(visualMode==='live-camera'&&assistantLiveVisionActiveRef.current){assistantLiveVisionLastDescriptionRef.current=replyText.slice(0,1400);setAssistantLiveVisionStatus('Live Vision Conversation is active. The camera is compared on this device; a changed scene is sent only after the 20-second minimum gap.');}
   const artifact=normalizeAssistantArtifact(data.file);
   const audioRequested=/\b(?:audiobook|audio book|narration|narrate|spoken audio|spoken message|voice[- ]over|voice over|dj drop|podcast intro|audio file|read aloud to a file|with a voice)\b/i.test(rawContent)&&! /\b(?:song|music|music video|video)\b/i.test(rawContent);
   setAssistantMessages(old=>[...old,{role:'assistant',content:replyText,...(artifact?{artifact}:{}),...(audioRequested?{audioRequested:true}:{})}]);
