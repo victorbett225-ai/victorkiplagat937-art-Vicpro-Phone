@@ -2203,6 +2203,7 @@ function startAssistantVoiceModeRecognition(){
   recognition.lang=assistantSpeechLanguage[language]||'en-KE';recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
   recognition.onstart=()=>{if(assistantRecognitionRef.current===recognition)setAssistantListening(true);};
   recognition.onresult=(event:any)=>{
+   if(assistantRecognitionRef.current!==recognition||!assistantVoiceModeRef.current)return;
    const phrases:string[]=[];for(let i=0;i<event.results.length;i++){const phrase=event.results[i]?.[0]?.transcript?.trim();if(phrase&&!assistantVoiceTranscriptIsEcho(phrase))phrases.push(phrase);}
    const transcript=phrases.join(' ').trim();if(!transcript)return;
    assistantDictationTextRef.current=transcript;assistantVoiceLastSpeechAtRef.current=Date.now();
@@ -2218,6 +2219,7 @@ function startAssistantVoiceModeRecognition(){
    },ASSISTANT_VOICE_SILENCE_MS);
   };
   recognition.onerror=(event:any)=>{
+   if(assistantRecognitionRef.current!==recognition)return;
    if(event?.error==='no-speech'||(event?.error==='aborted'&&assistantDictationStopRequestedRef.current))return;
    if(event?.error==='not-allowed'||event?.error==='service-not-allowed'){
     assistantVoiceModeRef.current=false;setAssistantVoiceModeActive(false);clearAssistantVoiceSilenceTimer();
@@ -2225,7 +2227,8 @@ function startAssistantVoiceModeRecognition(){
    }else{assistantDictationFailedRef.current=true;setAnnouncement('Voice mode could not continue listening. Check microphone permission and try again.');}
   };
   recognition.onend=()=>{
-   if(assistantRecognitionRef.current===recognition)assistantRecognitionRef.current=null;
+   if(assistantRecognitionRef.current!==recognition)return;
+   assistantRecognitionRef.current=null;
    setAssistantListening(false);
    if(!assistantVoiceModeRef.current)return;
    const segment=assistantDictationTextRef.current.trim();
