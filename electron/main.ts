@@ -162,6 +162,10 @@ function createTray() {
 }
 
 function createWindow() {
+  // Leave Chromium's built-in speech synthesis enabled. On Windows its speech
+  // backend checks the newer OneCore voice registry before legacy SAPI voices,
+  // so installed Narrator natural voices may appear in speechSynthesis.getVoices()
+  // when Windows exposes them to desktop applications.
   const win = new BrowserWindow({
     width: 1380,
     height: 900,
