@@ -57,7 +57,7 @@ The app now has a six-digit recovery-code entry step. For Supabase to email a co
 
 `{{ .Token }}`
 
-The current project is on the Supabase Free plan and was created after 3 June 2026. Supabase's current documentation says projects created on or after that date cannot edit Auth email templates while using the built-in email sender. A custom SMTP provider or Supabase Send Email Hook is required before the six-digit recovery email can be delivered in this format. No SMTP password or email-provider secret has been added by this change.
+This project was created on 22 December 2026. Supabase's current documentation says that projects created on or after 3 June 2026 cannot edit Auth email templates while using the built-in sender when they are on the Free plan. I could not confirm the project's current billing tier from its project metadata. If it is on the Free plan, an approved custom SMTP provider or Supabase Send Email Hook is required before the six-digit recovery email can be delivered in this format. No SMTP password or email-provider secret has been added by this change. Until the Reset Password template is configured to send the code, use the existing reset link if that is what Supabase emails.
 
 Open the project's [Supabase Email Templates settings](https://supabase.com/dashboard/project/xymfeqnmostkwfhdqufm/auth/templates) and configure the Reset Password template using an approved email sender. Keep the `{{ .Token }}` value in the message. Do not share email or provider passwords in chat.
 
