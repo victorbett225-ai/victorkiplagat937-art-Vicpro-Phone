@@ -2465,7 +2465,7 @@ async function sendAssistantMessage(contentOverride?:string,forceReadAloud=false
  const content=[rawContent,fileContext].filter(Boolean).join('\n').trim();
  if(!content&&!visualImageOverride)return;
  const describerRequest=!!visualImageOverride||!!selectedFile||assistantScreenSharing||assistantLiveVisionActiveRef.current;
- if(describerRequest&&platformConfig?.feature_flags?.ai_describer===false){speakStatus('VicPro AI Describer is temporarily disabled by the administrator.');return;}
+ if(describerRequest&&platformConfig?.feature_flags?.ai_describer===false){if(assistantLiveVisionActiveRef.current)void stopLiveVisionConversation(false);speakStatus('VicPro AI Describer is temporarily disabled by the administrator.');return;}
  if(!describerRequest&&platformConfig?.feature_flags?.ai_assistant===false){speakStatus('VicPro AI Assistant is temporarily disabled by the administrator.');return;}
  if(assistantBusy||assistantRequestInFlightRef.current){if(rawContent&&!isLiveVisionUpdate){assistantQueuedMessageRef.current={content:rawContent,forceReadAloud};setAnnouncement('Your question is queued while VicPro finishes the current response.');}return;}
  if(!supabase){speakStatus('The VicPro Assistant service is not connected.');return;}
