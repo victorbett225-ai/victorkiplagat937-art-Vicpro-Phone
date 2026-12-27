@@ -19,6 +19,8 @@ let googleVoiceCache: any[] = [];
 let googleVoiceCacheAt = 0;
 let azureVoiceCache: any[] = [];
 let azureVoiceCacheAt = 0;
+let fishVoiceCache: any[] = [];
+let fishVoiceCacheAt = 0;
 
 async function loadAzureVoices(apiKey: string, region: string) {
   if (azureVoiceCache.length && Date.now() - azureVoiceCacheAt < 30 * 60 * 1000) return azureVoiceCache;
@@ -103,6 +105,40 @@ async function loadGoogleVoices(apiKey: string) {
   return googleVoiceCache;
 }
 
+async function loadFishVoices(apiKey: string) {
+  if (fishVoiceCache.length && Date.now() - fishVoiceCacheAt < 30 * 60 * 1000) return fishVoiceCache;
+  // Include only public, trained voices Fish Audio marks as licensed by the voice owner.
+  const pages = [1, 2];
+  const pageResults = await Promise.all(pages.map(async (pageNumber) => {
+    const endpoint = "https://api.fish.audio/model?licensed=true&sort_by=score&page_size=100&page_number=" + pageNumber;
+    const response = await fetch(endpoint, {
+      headers: { "Authorization": "Bearer " + apiKey, "Accept": "application/json" },
+    });
+    if (!response.ok) throw new Error("Fish Audio voice catalogue returned HTTP " + response.status + ". Check the models:read permission.");
+    const result = await response.json();
+    if (!Array.isArray(result?.items)) throw new Error("Fish Audio returned an invalid voice catalogue.");
+    return result.items;
+  }));
+  const seen = new Set<string>();
+  fishVoiceCache = pageResults.flat().flatMap((voice: any) => {
+    const id = typeof voice?._id === "string" ? voice._id : "";
+    const title = typeof voice?.title === "string" ? voice.title.trim() : "";
+    const languages = Array.isArray(voice?.languages) ? voice.languages : [];
+    const tags = Array.isArray(voice?.tags) ? voice.tags.map((tag: any) => String(tag).toLowerCase()) : [];
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(id) || !title || seen.has(id)) return [];
+    if (voice?.visibility !== "public" || voice?.state !== "trained" || voice?.dmca_taken_down === true || voice?.licensed !== true) return [];
+    seen.add(id);
+    const gender = tags.includes("female") ? "Female" : tags.includes("male") ? "Male" : "Voice";
+    return languages.flatMap((rawLocale: any) => {
+      const locale = typeof rawLocale === "string" ? rawLocale.trim() : "";
+      if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(locale)) return [];
+      return [{ name:title.slice(0,120), shortName:id, gender, locale:locale.slice(0,24), provider:"fish-audio", status:"available" }];
+    });
+  });
+  fishVoiceCacheAt = Date.now();
+  return fishVoiceCache;
+}
+
 function audioResponse(bytes: Uint8Array) {
   return new Response(bytes, {
     status: 200,
@@ -139,13 +175,18 @@ Deno.serve(async (request: Request) => {
     if (!action) return jsonResponse({ error: "Unsupported online voice action." }, 400);
 
     const googleKey = Deno.env.get("GOOGLE_TTS_API_KEY") || "";
+    const fishApiKey = Deno.env.get("FISH_API_KEY") || "";
+    const fishPreviewAllowed = (userData.user.email || "").trim().toLowerCase() === "victorbett225@gmail.com";
+    const fishAudioConfigured = Boolean(fishApiKey && fishPreviewAllowed);
     const azureKey = Deno.env.get("AZURE_SPEECH_KEY") || "";
     const azureRegion = (Deno.env.get("AZURE_SPEECH_REGION") || "").trim().toLowerCase();
     const azureConfigured = Boolean(azureKey && /^[a-z0-9-]+$/.test(azureRegion));
     let azureVoices: any[] = [];
     let googleVoices: any[] = [];
+    let fishVoices: any[] = [];
     let azureWarning = "";
     let googleWarning = "";
+    let fishWarning = "";
     if (azureConfigured) {
       try {
         azureVoices = await loadAzureVoices(azureKey, azureRegion);
@@ -162,17 +203,32 @@ Deno.serve(async (request: Request) => {
         googleWarning = "Google Cloud voices could not be loaded at this time.";
       }
     }
+    if (action === "voices" && fishAudioConfigured) {
+      try {
+        fishVoices = await loadFishVoices(fishApiKey);
+        if (!fishVoices.length) fishWarning = "No Fish Audio public, licensed and trained voices were found in the first 200 results.";
+      } catch (error) {
+        console.error("VicPro Fish Audio voice catalogue unavailable", String((error as Error)?.message || "provider unavailable").slice(0, 180));
+        fishWarning = "Fish Audio voices could not be loaded. Check FISH_API_KEY and its models:read permission.";
+      }
+    }
 
     if (action === "voices") {
-      const voices = [...azureVoices, ...googleVoices];
+      const voices = [...azureVoices, ...googleVoices, ...fishVoices];
       return jsonResponse({
         voices,
         count: voices.length,
         microsoftAzureConfigured: azureConfigured,
         googleConfigured: Boolean(googleKey),
+        fishAudioConfigured,
+        fishAudioPreviewRestricted: !fishPreviewAllowed,
+        fishAudioVoiceCount: fishVoices.length,
         azureWarning,
         googleWarning,
-        setupMessage: voices.length ? "" : "To use browser-independent cloud neural voices, configure AZURE_SPEECH_KEY and AZURE_SPEECH_REGION or GOOGLE_TTS_API_KEY in the VicPro Supabase Edge Function secrets.",
+        fishAudioWarning: fishPreviewAllowed
+          ? (fishAudioConfigured ? fishWarning : "Add FISH_API_KEY to Supabase Edge Function Secrets to enable Fish Audio free-model testing.")
+          : "Fish Audio S3 Pro Free is currently restricted to the VicPro primary owner account for testing.",
+        setupMessage: voices.length ? "" : "To use browser-independent cloud neural voices, configure an available speech provider in VicPro Supabase Edge Function Secrets.",
       });
     }
 
@@ -181,9 +237,52 @@ Deno.serve(async (request: Request) => {
     const requestedProvider = typeof body.provider === "string" ? body.provider : "microsoft-edge";
     const provider = requestedProvider === "google-cloud" ? "google-cloud"
       : requestedProvider === "microsoft-azure" ? "microsoft-azure"
+      : requestedProvider === "fish-audio" ? "fish-audio"
       : "microsoft-edge";
     if (!text || text.length > 3000) return jsonResponse({ error: "Enter text between 1 and 3,000 characters for online read-aloud." }, 400);
     if (!voiceId || voiceId.length > 100 || !/^[A-Za-z0-9-]+$/.test(voiceId)) return jsonResponse({ error: "Choose a valid online voice." }, 400);
+
+    if (provider === "fish-audio") {
+      if (!fishPreviewAllowed) return jsonResponse({ error: "Fish Audio free-model testing is currently restricted to the VicPro primary owner account." }, 403);
+      if (!fishApiKey) return jsonResponse({ error: "Fish Audio is not configured. Add FISH_API_KEY to VicPro Supabase Edge Function Secrets." }, 503);
+      let approvedFishVoices: any[] = [];
+      try {
+        approvedFishVoices = await loadFishVoices(fishApiKey);
+      } catch (error) {
+        console.error("VicPro Fish Audio catalogue validation failed", String((error as Error)?.message || "provider unavailable").slice(0, 180));
+        return jsonResponse({ error: "Fish Audio voice verification failed. Check the API key's models:read permission and refresh the voice catalogue." }, 503);
+      }
+      const approvedVoice = approvedFishVoices.find((item: any) => item.shortName === voiceId);
+      if (!approvedVoice) return jsonResponse({ error: "That Fish Audio voice is not in the approved public and licensed catalogue. Refresh the voice list and choose another." }, 404);
+      const requestedLanguage = typeof body.language === "string" && /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(body.language)
+        ? body.language
+        : approvedVoice.locale;
+      // Exact model name is server-controlled to prevent any accidental paid-model fallback.
+      const FREE_FISH_MODEL = "s3-pro-free";
+      const response = await fetch("https://api.fish.audio/v1/tts", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + fishApiKey,
+          "Content-Type": "application/json",
+          "model": FREE_FISH_MODEL,
+        },
+        body: JSON.stringify({ text, reference_id: voiceId, language: requestedLanguage, format: "mp3" }),
+      });
+      if (!response.ok) {
+        console.error("VicPro Fish Audio free TTS failed", response.status);
+        if (response.status === 401 || response.status === 403) {
+          return jsonResponse({ error: "Fish Audio rejected the API key. Check that it includes tts:write permission." }, 502);
+        }
+        if (response.status === 429) {
+          return jsonResponse({ error: "Fish Audio's free testing allowance or request limit has been reached. No paid model was used." }, 429);
+        }
+        return jsonResponse({ error: "Fish Audio free speech generation failed (HTTP " + response.status + "). No paid model fallback was attempted." }, 502);
+      }
+      const audio = new Uint8Array(await response.arrayBuffer());
+      if (!audio.byteLength) return jsonResponse({ error: "Fish Audio returned an empty audio file." }, 502);
+      if (audio.byteLength > 12 * 1024 * 1024) return jsonResponse({ error: "The generated Fish Audio speech exceeded the allowed size." }, 413);
+      return audioResponse(audio);
+    }
 
     if (provider === "google-cloud") {
       if (!googleKey) return jsonResponse({ error: "Google Cloud voices are not enabled. Configure GOOGLE_TTS_API_KEY in VicPro Supabase Edge Function secrets." }, 503);
