@@ -1,70 +1,83 @@
-# VicPro Phone: one-computer test guide
+# VicPro Phone 0.6.18 — test and setup guide
 
-This guide is for testing the Windows preview on a single computer.
+This guide is for testing the current VicPro Phone preview with **two registered accounts**. Use two separate browser profiles, or two different devices. Do not enable anonymous/guest sign-in for this test.
 
-## One-time setup
+## 1. Sign in with two accounts
 
-1. Open the VicPro Phone Supabase project in the Dashboard.
-2. Go to **Authentication → Sign In / Providers**.
-3. Turn on **Anonymous Sign-Ins** and save. This lets VicPro Phone create a temporary second identity without sending an SMS or email. This is a required one-time dashboard switch; the app cannot switch it on from the installer.
-4. Open **Authentication → Email Templates**. Set both **Confirm signup** and **Magic Link** to use `{{ .Token }}` (a six-digit code) instead of `{{ .ConfirmationURL }}`. This avoids email-security scanners consuming one-time links.
-5. In **Authentication → URL Configuration → Redirect URLs**, add `vicpro://auth/callback` as the link fallback.
-6. Download and install the new one-click VicPro Phone setup once. Open the app from its Desktop icon or Start Menu entry.
-7. Start VicPro Phone and choose **Continue with a temporary test account** (or sign in with your email code).
+1. Open VicPro Phone in the first browser profile and sign in with a registered account.
+2. Open a second browser profile or another device and sign in with a different registered VicPro account.
+3. Add each account as a contact on the other account. Use the contact's email address, verified phone number or VicPro ID.
+4. Keep both sessions open while testing. This is a real two-account test, not the local incoming-ringtone simulation.
 
-Dashboard shortcut: https://supabase.com/dashboard/project/xymfeqnmostkwfhdqufm/auth/providers
+## 2. Check messaging, receipts and attachments
 
-## Open the second account
+1. Send a short text from account A to account B. Confirm it appears in B's chat.
+2. Reply from B. Confirm the reply appears in A's chat.
+3. Check the sender's message status: sent, delivered and read. Open the conversation on B to test the read status.
+4. Send a document, photo, video and voice note. Confirm each item can be opened or played from the other account.
+5. Test message replies, reactions, forwarding and deleting only after the basic send/receive test passes.
 
-1. In the main VicPro Phone window, open the left navigation and choose **Open test account window**.
-2. A second window should open with its own temporary test account. If it reports `anonymous_provider_disabled`, return to Step 3 under One-time setup and enable Anonymous Sign-Ins.
-3. The second window should automatically open the conversation with the main account. The new conversation should also appear in the first window.
-4. Use headphones if possible because both windows share your computer's microphone and audio output.
+## 3. Check one-to-one voice and video calls
 
-## Test messaging
+1. Keep both accounts signed in and online.
+2. From A, open the conversation with B and start a voice call.
+3. On B, answer the incoming call and allow microphone permission.
+4. Speak from A, then from B. Confirm both people can hear each other.
+5. End the call and repeat with a video call. Check that both video previews work.
+6. Also test reject, mute/unmute, camera on/off, a missed call and the call history.
 
-- In the main window, open the conversation and send a short message.
-- Confirm the message appears in the second window.
-- Reply from the second window and confirm the reply appears in the main window.
-- Choose **Message yourself** to open your personal Notes to myself conversation.
-- In a conversation, press Tab from the message field to Attach, choose Documents or Images, select a file in the Windows picker and send it.
-- Tab to Emoji, search for an emoji, select it, and continue typing.
+The current calling implementation is for **one-to-one calls**. Group calls have not been implemented yet. A successful build does not prove that microphone audio or video works on every device or network.
 
-## Test calling
+## 4. Test VicPro AI Voice Mode
 
-1. In the main window, open the conversation with the second account.
-2. Press V once or choose the Voice call button.
-3. Watch the second window for the incoming-call alert and listen for the ringtone and spoken announcement.
-4. In the second window, choose **Answer call**. Allow microphone access if Windows asks.
-5. Speak into the microphone and check whether audio is received in the other window.
-6. End the call with E or the End call button. Check that the other window stops ringing.
-7. Repeat with V twice quickly or the Video call button. Allow camera access.
-8. Test Reject, Mute/Unmute and Camera on/Off.
-9. To test **online/reachable**, keep both windows signed in and call from one to the other. To test **offline/unreachable**, sign out of the second window, then call it from the main window. The main window should speak that the contact is offline. To test **no answer**, sign back in, start a call and do not answer; after about 30 seconds the caller should speak the no-answer message and the receiving window should stop ringing.
+1. Open **VicPro AI Assistant** from the home screen.
+2. Choose **Start a voice conversation**. This opens a new AI chat and immediately asks the browser or Windows app for microphone permission.
+3. Allow microphone access. Speak naturally in your selected language.
+4. After your last words, remain quiet for **20 seconds**. VicPro should then submit what it heard and speak its answer.
+5. While VicPro is speaking, its microphone listening is paused so the AI's own voice is not treated as your next question. Listening should resume automatically after the answer finishes.
+6. To interrupt an answer, activate **Interrupt reply and listen**. VicPro should stop speaking and listen again.
+7. Choose **Stop Voice mode** when you are finished.
 
-The **Test incoming ringtone** button is a local simulation for checking the alert sound and answer/decline controls. It does not connect the second account.
+If the browser does not support its speech-recognition service, Voice Mode will announce that it is unavailable. Use the separate Dictate and Send controls instead. Browser and Android WebView support can differ.
 
-## What the messages mean
+## 5. Test camera, Live Vision and screen sharing
 
-- **Contact offline/unreachable:** the VicPro account has not refreshed its online heartbeat recently. The app refreshes presence every 20 seconds and marks a signed-out account offline immediately.
-- **No VicPro account found:** there is no matching registered VicPro profile for the entered email, phone number or public ID.
-- **Phone number incomplete:** enter the full international number beginning with + and its country code.
-- **Call did not connect:** the other person may not have answered, or the network may be blocking direct WebRTC media.
+- **Describe camera view** sends a still camera image when requested.
+- **Live Vision Conversation** starts an opt-in camera session, describes the first view and checks for meaningful scene changes. Camera comparison is local; still images are sent for AI analysis no more often than once every 20 seconds. This is not continuous video streaming and uses the existing AI Describer allowance and internet data.
+- **Share screen** lets you choose a screen or window. VicPro sends a still image when you ask a question or request a description. Stop sharing when finished.
+- Confirm that the camera preview and microphone status are announced by your screen reader.
 
-This free preview only calls another VicPro Phone account over the internet. It does not ring ordinary mobile/landline numbers. Group calling and screen sharing are not available yet. Calls on some networks may fail because a TURN relay has not been provisioned.
+## 6. Groups and contacts
 
-## One-time Supabase settings required for the current Windows desktop build
+Create a group with two or more registered contacts. Test adding members, renaming and deleting a group as administrator, posts, comments/reactions and notification mute settings. Group calling is not currently available.
 
-The installed Windows app now sends email confirmation links back through the `vicpro://auth/callback` protocol. Add this exact URL to the Supabase redirect allow list:
+## 7. Password recovery code setup
 
-1. Open https://supabase.com/dashboard/project/xymfeqnmostkwfhdqufm/auth/url-configuration
-2. Find **Redirect URLs** or **Additional Redirect URLs**.
-3. Add `vicpro://auth/callback` and save.
+The app now has a six-digit recovery-code entry step. For Supabase to email a code instead of a link, the project's **Reset Password** email template must contain the Supabase template variable:
 
-Enable temporary test accounts:
+`{{ .Token }}`
 
-1. Open https://supabase.com/dashboard/project/xymfeqnmostkwfhdqufm/auth/providers
-2. Find **Anonymous Sign-Ins**.
-3. Turn it on and save.
+The current project is on the Supabase Free plan and was created after 3 June 2026. Supabase's current documentation says projects created on or after that date cannot edit Auth email templates while using the built-in email sender. A custom SMTP provider or Supabase Send Email Hook is required before the six-digit recovery email can be delivered in this format. No SMTP password or email-provider secret has been added by this change.
 
-Optional but recommended: Supabase email security scanners can consume single-use confirmation links before a person clicks them. To avoid this, open **Authentication → Emails → Templates** and edit both **Confirm signup** and **Magic link** templates to display `{{ .Token }}` as a one-time code instead of linking to `{{ .ConfirmationURL }}`. VicPro Phone accepts the code in its verification-code field. The Supabase template settings are dashboard-managed and are not changed by the Windows installer.
+Open the project's [Supabase Email Templates settings](https://supabase.com/dashboard/project/xymfeqnmostkwfhdqufm/auth/templates) and configure the Reset Password template using an approved email sender. Keep the `{{ .Token }}` value in the message. Do not share email or provider passwords in chat.
+
+## 8. Google sign-in and network relay
+
+- Google sign-in is present in VicPro. To use it, Google must be enabled in Supabase Authentication → Sign In / Providers, with the correct Google OAuth client configuration and redirect URLs. Keep provider secrets in Supabase, not in the VicPro app or chat.
+- The TURN credentials function expects the Metered app name and API key as Supabase function secrets named `METERED_APP_NAME` and `METERED_TURN_API_KEY`. If these are not configured, calls may only try a direct network path and can fail on restrictive networks. Never paste the Metered key into a public repository.
+
+## 9. Notifications and installation
+
+VicPro can show notifications while the app is running and the relevant account is signed in. Receiving a new message or call when the app is fully closed is not yet confirmed; the push-sending and device-subscription setup still needs to be completed.
+
+The Windows installer and Android APK are test downloads. The Android APK is debug-signed and is not a Play Store production release. Keep the existing website address unchanged.
+
+## 10. Accessibility checks
+
+Use NVDA or another screen reader to verify that:
+
+- Each control has a useful name.
+- Voice Mode announces when it starts, submits a question, pauses its microphone during the answer and resumes listening.
+- The **Interrupt reply and listen** and **Stop Voice mode** controls are reachable by keyboard.
+- Error messages and incoming-call announcements are spoken.
+- Escape closes the current child panel without unexpectedly deleting a chat or ending a call.
