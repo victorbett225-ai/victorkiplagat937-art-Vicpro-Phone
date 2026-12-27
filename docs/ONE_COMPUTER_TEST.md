@@ -51,15 +51,9 @@ If the browser does not support its speech-recognition service, Voice Mode will 
 
 Create a group with two or more registered contacts. Test adding members, renaming and deleting a group as administrator, posts, comments/reactions and notification mute settings. Group calling is not currently available.
 
-## 7. Password recovery code setup
+## 7. Password recovery
 
-The app now has a six-digit recovery-code entry step. For Supabase to email a code instead of a link, the project's **Reset Password** email template must contain the Supabase template variable:
-
-`{{ .Token }}`
-
-This project was created on 22 December 2026. Supabase's current documentation says that projects created on or after 3 June 2026 cannot edit Auth email templates while using the built-in sender when they are on the Free plan. I could not confirm the project's current billing tier from its project metadata. If it is on the Free plan, an approved custom SMTP provider or Supabase Send Email Hook is required before the six-digit recovery email can be delivered in this format. No SMTP password or email-provider secret has been added by this change. Until the Reset Password template is configured to send the code, use the existing reset link if that is what Supabase emails.
-
-Open the project's [Supabase Email Templates settings](https://supabase.com/dashboard/project/xymfeqnmostkwfhdqufm/auth/templates) and configure the Reset Password template using an approved email sender. Keep the `{{ .Token }}` value in the message. Do not share email or provider passwords in chat.
+Password recovery remains unchanged. Use the existing **Forgot password** option on the sign-in screen, enter the registered email address, open the reset link sent by Supabase, and set a new password on the existing reset screen. This release does not add a six-digit recovery-code screen or change the Supabase email template.
 
 ## 8. Google sign-in and network relay
 
