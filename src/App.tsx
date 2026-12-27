@@ -2489,6 +2489,7 @@ async function sendAssistantMessage(contentOverride?:string,forceReadAloud=false
   if(data?.usage)setAssistantQuotaSummary(data.usage.remaining<0?'AI daily allowance is unlimited.':data.usage.feature==='describer'?('AI Describer: '+data.usage.remaining+' of '+data.usage.daily_limit+' descriptions remaining today.'):('AI Assistant: '+data.usage.remaining+' of '+data.usage.daily_limit+' questions remaining today.'));
   if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('Groq returned an empty answer. Please try again.');
   const replyText=data.reply.trim();
+  if(isLiveVisionUpdate&&!assistantLiveVisionActiveRef.current)return;
   if(isLiveVisionUpdate&&/^\[NO_UPDATE\]$/i.test(replyText)){setAssistantLiveVisionStatus('Live Vision Conversation is active. No important change was detected in the latest camera view.');return;}
   if(visualMode==='live-camera'&&assistantLiveVisionActiveRef.current){assistantLiveVisionLastDescriptionRef.current=replyText.slice(0,1400);setAssistantLiveVisionStatus('Live Vision Conversation is active. Latest camera description received. Another check is due in about 20 seconds.');}
   const artifact=normalizeAssistantArtifact(data.file);
@@ -2499,6 +2500,7 @@ async function sendAssistantMessage(contentOverride?:string,forceReadAloud=false
   if(assistantAutoRead||forceReadAloud||assistantVoiceModeRef.current)readAssistantAnswer(replyText,isLiveVisionUpdate?'assistant-live-vision-'+Date.now():'assistant-message-'+(assistantMessages.length+1));
  }catch(error:any){
   const message=error?.message||'VicPro Assistant could not connect to Groq.';
+  if(isLiveVisionUpdate&&!assistantLiveVisionActiveRef.current)return;
   if(isLiveVisionUpdate){
    if(/daily.{0,30}limit|describer.{0,30}limit|usage limit|temporarily (?:disabled|unavailable)/i.test(message)){stopLiveVisionConversation(false);setAnnouncement('Live Vision Conversation stopped because the AI Describer allowance or feature is unavailable. '+message);}
    else{setAssistantLiveVisionStatus('Live Vision Conversation is on, but the latest camera check failed. VicPro will try again at the next check.');setAnnouncement('The latest live camera check failed. '+message);}
