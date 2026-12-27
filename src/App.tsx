@@ -1785,7 +1785,7 @@ function getLiveVisionFrameSignature(video:HTMLVideoElement|null):number[]|null{
   const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
   const signature:number[]=[];
   for(let index=0;index<pixels.length;index+=4){
-   signature.push(Math.round(pixels[index]*0.299+pixels[index+1]*0.587+pixels[index+2]*0.114));
+   signature.push(pixels[index],pixels[index+1],pixels[index+2]);
   }
   return signature;
  }catch{return null;}
@@ -1831,7 +1831,7 @@ function stopDescriberCamera(announce=true){
  if(assistantLiveVisionActiveRef.current){
   assistantLiveVisionActiveRef.current=false;
   if(assistantLiveVisionTimerRef.current!==null){window.clearInterval(assistantLiveVisionTimerRef.current);assistantLiveVisionTimerRef.current=null;}
-  assistantQueuedMessageRef.current=null;assistantLiveVisionLastDescriptionRef.current='';
+  assistantQueuedMessageRef.current=null;assistantLiveVisionLastDescriptionRef.current='';assistantLiveVisionLastFrameSignatureRef.current=null;assistantLiveVisionLastSentAtRef.current=0;
   setAssistantLiveVisionActive(false);setAssistantLiveVisionStatus('Live Vision Conversation is off because the camera was stopped.');
   if(assistantVoiceModeRef.current)stopAssistantVoiceMode(false);
  }
@@ -1860,7 +1860,7 @@ async function sendLiveVisionFrameUpdate(){
  const previousSignature=assistantLiveVisionLastFrameSignatureRef.current;
  if(!previousSignature){assistantLiveVisionLastFrameSignatureRef.current=signature;return;}
  const sceneDifference=getLiveVisionFrameDifference(previousSignature,signature);
- if(sceneDifference<0.14)return;
+ if(sceneDifference<0.09)return;
  const now=Date.now();
  if(now-assistantLiveVisionLastSentAtRef.current<20000)return;
  const image=captureVisualFrame(describerCameraVideoRef.current);
@@ -1896,8 +1896,8 @@ async function startLiveVisionConversation(){
  const Recognition=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;
  if(Recognition&&!assistantVoiceModeRef.current&&!assistantRecognitionRef.current)toggleAssistantVoiceMode();
  setAnnouncement(Recognition
-  ?'Live Vision Conversation started. The camera is active and voice listening is on. Speak naturally or type a question. VicPro checks the camera about every 20 seconds.'
-  :'Live Vision Conversation started. The camera is active and checks for scene updates about every 20 seconds. Speech recognition is not available in this app window, but you can type questions and VicPro will include the current camera view.');
+  ?'Live Vision Conversation started. The camera is active and voice listening is on. Speak naturally or type a question. VicPro compares small camera samples on this device every 5 seconds and sends a changed scene for AI analysis no more often than once every 20 seconds.'
+  :'Live Vision Conversation started. The camera is active and compares camera samples on this device every 5 seconds and sends changed scenes for AI analysis no more often than once every 20 seconds. Speech recognition is not available in this app window, but you can type questions and VicPro will include the current camera view.');
  if(assistantLiveVisionTimerRef.current!==null)window.clearInterval(assistantLiveVisionTimerRef.current);
  assistantLiveVisionTimerRef.current=window.setInterval(()=>{void sendLiveVisionFrameUpdate();},5000);
  await sendAssistantMessage('Live Vision Conversation has just started. Describe the current visible surroundings.',true,firstImage,'live-camera',true);
