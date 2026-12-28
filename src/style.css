@@ -921,3 +921,99 @@ html.vicpro-comfortable-spacing .content{line-height:1.65}
 .suspension-card textarea{width:100%;min-height:120px;padding:12px;border:2px solid #66799c;border-radius:8px;background:var(--input-background,#fff);color:var(--input-text,#111827);font:inherit;line-height:1.5;resize:vertical}
 .suspension-card textarea:focus-visible,.suspension-card button:focus-visible{outline:3px solid #2459b5;outline-offset:3px}
 @media(max-width:600px){.suspension-screen{padding:18px 12px}.suspension-card{padding:16px}}
+
+
+/* VicPro 0.6.21 — familiar WhatsApp-inspired chat layout, without WhatsApp branding. */
+.app-shell{background:#0b141a;color:#e9edef}
+.main{background:#0b141a}
+.topbar{background:#202c33;border-bottom:1px solid #2c3b43}
+.topbar h2{color:#e9edef}
+.topbar .eyebrow{color:#aebac1}
+.content{padding:14px;background:#0b141a}
+.messaging{grid-template-columns:minmax(280px, min(36%, 390px)) minmax(0,1fr);background:#111b21;border:1px solid #26363d;border-radius:8px}
+.chat-list{background:#111b21;border-right:1px solid #2c3b43;min-height:0;overflow:auto}
+.list-heading{padding:17px 16px 13px;color:#e9edef;font-size:17px}
+.list-heading-actions{display:flex;align-items:center;gap:8px}
+.chat-list .icon-button{width:38px;height:38px;border-radius:50%;background:#202c33;color:#d1d7db}
+.chat-list .icon-button:hover{background:#2a3942}
+.inbox-tabs{margin:0 12px 10px;background:#202c33;border-color:#2c3b43;border-radius:9px}
+.inbox-tabs button{min-height:36px;color:#bac5cb;font-size:12px}
+.inbox-tabs button.selected,.inbox-tabs button[aria-selected=true]{background:#075e54;color:#fff}
+.inbox-tabs button span,.unread-count{background:#00a884;color:#062c26}
+.searchbar.compact{background:#202c33;border-color:#2c3b43;border-radius:9px;margin:0 12px 10px}
+.searchbar.compact svg{color:#aebac1}
+.searchbar.compact input{color:#e9edef}
+.searchbar.compact input::placeholder{color:#86969e}
+.chat-item-row{border-bottom:1px solid #25343a}
+.chat-item{min-height:74px;padding:12px 14px;background:transparent;border:0;color:#e9edef}
+.chat-item:hover,.chat-item.chosen{background:#202c33}
+.chat-item .avatar{width:48px;height:48px;background:#34434a;color:#e9edef}
+.chat-preview{gap:6px}
+.chat-preview b{font-size:14px;font-weight:600;color:#e9edef}
+.chat-preview small{font-size:12px;color:#aebac1}
+.chat-time{color:#86969e;font-size:10px}
+.chat-status-button{border-color:#3b4b51;background:#202c33;color:#b4c3c9}
+.list-empty{color:#aebac1}
+.list-empty button{color:#00a884;text-decoration:underline}
+.conversation{background:#0b141a;min-height:0}
+.conversation-head{height:auto;min-height:72px;padding:10px 16px;background:#202c33;border-bottom:1px solid #2c3b43}
+.conversation-head .avatar{width:44px;height:44px;background:#34434a}
+.conversation-head b{font-size:15px;color:#e9edef}
+.conversation-head small{color:#aebac1}
+.conversation-head .group-conversation-note{font-size:11px}
+.conversation-group-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px}
+.conversation-group-controls button{min-height:32px;padding:6px 9px;background:#2a3942;border-color:#3c4c53;color:#e9edef;font-size:11px}
+.conversation-group-controls button svg{width:14px;height:14px}
+.call-actions{gap:7px}
+.call-actions button{width:38px;height:38px;border-radius:50%;background:#2a3942;color:#d1d7db;border:1px solid #3b4c53}
+.call-actions button:hover{background:#34464f}
+.messages{background-color:#0b141a;background-image:radial-gradient(rgba(134,157,164,.07) .8px,transparent .8px);background-size:18px 18px;padding:24px clamp(14px,3vw,38px);gap:10px}
+.message{max-width:100%}
+.bubble{max-width:min(78%,640px);padding:9px 12px;background:#202c33;border:1px solid #2b3b42;border-radius:10px 10px 10px 2px;color:#e9edef;font-size:13px;line-height:1.55;box-shadow:0 1px 1px #0003}
+.mine .bubble{background:#005c4b;border-color:#005c4b;color:#e9edef;border-radius:10px 10px 2px 10px}
+.bubble time,.bubble .message-status{color:#a9c7be}
+.message-status{font-size:10px}
+.message-body-text a{color:#9de1d0}
+.message-inline-media{background:#172329;border-color:#36504e}
+.message-inline-media>b{color:#e9edef}
+.message-inline-media>a{color:#9de1d0}
+.attachment-retry{display:grid;gap:7px;justify-items:start;padding-top:4px}
+.attachment-retry .secondary-action{min-height:34px;padding:7px 11px;border-radius:18px;background:#075e54;border-color:#087d70;color:white}
+.composer-wrap{margin:0;padding:10px 14px 14px;background:#0b141a}
+.composer{margin:0;padding:8px 10px;background:#202c33;border:1px solid #2c3b43;border-radius:28px;gap:9px}
+.composer input{min-height:38px;font-size:14px;color:#e9edef}
+.composer input::placeholder{color:#aebac1}
+.composer .attach{width:38px;height:38px;border-radius:50%;background:transparent;color:#aebac1}
+.composer .attach:hover{background:#2a3942;color:#fff}
+.composer .send{width:42px;height:42px;border-radius:50%;background:#00a884;color:#062c26}
+.composer .post-compose-toggle{border-radius:18px;background:#075e54;border-color:#087d70;color:#fff}
+.reply-preview{background:#18272d;border-color:#45645e}
+.empty-state{color:#aebac1}
+.empty-state h3{color:#e9edef}
+.top-menu-button{background:#2a3942;border-color:#3b4c53;color:#e9edef}
+.top-menu-button svg{color:#8dd9c5}
+.online{color:#b3c1c6}
+.messaging button:focus-visible,.chat-list button:focus-visible,.conversation button:focus-visible,.conversation a:focus-visible,.conversation select:focus-visible{outline:3px solid #ffdf75!important;outline-offset:3px!important}
+@media(max-width:760px){
+ .content{padding:7px}
+ .messaging{grid-template-columns:minmax(0,1fr);border-radius:6px}
+ .conversation-head{padding:8px;flex-wrap:wrap}
+ .conversation-group-controls{max-width:100%}
+ .conversation-head>div:nth-child(3){min-width:0;flex:1}
+ .messages{padding:14px 9px}
+ .bubble{max-width:88%}
+ .composer-wrap{padding:8px}
+ .chat-item{min-height:68px}
+}
+:root[data-theme="light"] .messaging,:root[data-theme="light"] .chat-list{background:#f0f2f5;color:#111b21}
+:root[data-theme="light"] .topbar,:root[data-theme="light"] .conversation-head{background:#f0f2f5;color:#111b21;border-color:#d9e0e4}
+:root[data-theme="light"] .chat-preview b,:root[data-theme="light"] .conversation-head b{color:#111b21}
+:root[data-theme="light"] .chat-preview small,:root[data-theme="light"] .conversation-head small{color:#53636b}
+:root[data-theme="light"] .chat-item:hover,:root[data-theme="light"] .chat-item.chosen{background:#e3e9ed}
+:root[data-theme="light"] .messages{background-color:#efeae2;background-image:none}
+:root[data-theme="light"] .bubble{background:#fff;color:#111b21;border-color:#e4e8eb}
+:root[data-theme="light"] .mine .bubble{background:#d9fdd3;color:#111b21;border-color:#d9fdd3}
+:root[data-theme="light"] .composer-wrap,:root[data-theme="light"] .conversation{background:#efeae2}
+:root[data-theme="light"] .composer{background:#fff;border-color:#d7dee3}
+:root[data-theme="light"] .composer input{color:#111b21}
+:root[data-theme="light"] .composer input::placeholder{color:#607078}
