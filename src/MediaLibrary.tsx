@@ -17,7 +17,6 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
-  const [playAfterSelect,setPlayAfterSelect]=useState(false);
   const mediaRef=useRef<HTMLMediaElement|null>(null);
   const itemRefs=useRef<Record<string,HTMLButtonElement|null>>({});
 
@@ -46,7 +45,7 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
         if(active){
           setItems(prepared);
           setSelectedId(prepared[0]?.id||null);
-          if(prepared.length)setNotice(prepared.length+' shared media item'+(prepared.length===1?'':'s')+' loaded. Select an audio or video item to play it.');
+          if(prepared.length)setNotice(prepared.length+' shared media item'+(prepared.length===1?'':'s')+' loaded. Select an audio or video item, then press Enter again or use its Play control.');
         }
       }catch(e:any){if(active)setError('Media could not be loaded. '+(e?.message||'Check your connection and try again.'));}
       finally{if(active)setLoading(false);}
@@ -55,24 +54,22 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
     return()=>{active=false;mediaRef.current?.pause();};
   },[client,userId,chats,conversationNames]);
 
-  useEffect(()=>{
-    const player=mediaRef.current;
-    if(!player)return;
-    if(playAfterSelect){
-      const result=player.play();
-      if(result&&typeof result.catch==='function')void result.catch(()=>setNotice('Playback was blocked by the device. Press Enter or Play to start it.'));
-      setPlayAfterSelect(false);
-    }else{
-      player.pause();
-    }
-  },[selectedId,playAfterSelect]);
-
-  function choose(item:MediaItem,autoPlay=true){
+  function choose(item:MediaItem){
     mediaRef.current?.pause();
     setSelectedId(item.id);
-    setPlayAfterSelect(autoPlay&&(item.kind==='audio'||item.kind==='video'));
-    if(item.kind==='audio'||item.kind==='video')setNotice('Playing '+item.file_name+'. Use Enter to pause or resume. Use the Up and Down arrows to move between media items.');
+    if(item.kind==='audio'||item.kind==='video')setNotice('Selected '+item.file_name+'. Press Enter again on this item or use the Play control to start playback. Use the Up and Down arrows to move between media items.');
     else setNotice(item.kind==='image'?'Photo selected. The preview is shown alongside the media list.':'File selected. Use Open or Download to view it.');
+  }
+
+  function toggleSelectedPlayback(item:MediaItem){
+    const player=mediaRef.current;
+    if(!player){choose(item);return;}
+    if(player.paused){
+      void player.play().then(()=>setNotice('Playing '+item.file_name+'. Press Enter again to pause.')).catch(()=>setNotice('Playback could not start. Use the Play control on the selected media player, and check that your device allows sound.'));
+    }else{
+      player.pause();
+      setNotice('Playback paused.');
+    }
   }
   function onItemKeyDown(event:KeyboardEvent<HTMLButtonElement>,index:number,item:MediaItem){
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
@@ -80,16 +77,14 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
       const next=Math.max(0,Math.min(filteredItems.length-1,index+(event.key==='ArrowDown'?1:-1)));
       if(next===index)return;
       const target=filteredItems[next];
-      choose(target,true);
+      choose(target);
       window.setTimeout(()=>itemRefs.current[target.id]?.focus(),0);
       return;
     }
     if(event.key==='Enter'||event.key===' '){
       event.preventDefault();
-      if(selectedId===item.id&&(item.kind==='audio'||item.kind==='video')&&mediaRef.current){
-        if(mediaRef.current.paused){void mediaRef.current.play().catch(()=>setNotice('Playback could not start. Press Play on the media controls.'));}
-        else mediaRef.current.pause();
-      }else choose(item,true);
+      if(selectedId===item.id&&(item.kind==='audio'||item.kind==='video'))toggleSelectedPlayback(item);
+       else choose(item);
     }
   }
 
@@ -98,13 +93,13 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
     {error&&<p className="profile-message error" role="alert">{error}</p>}
     {notice&&<p className="profile-message" role="status" aria-live="polite">{notice}</p>}
     <div className="media-filter-row" role="group" aria-label="Filter media by type">
-      {(['all','audio','video','image','document'] as const).map(kind=><button key={kind} type="button" className={filter===kind?'media-filter selected':'media-filter'} aria-pressed={filter===kind} onClick={()=>{setFilter(kind);setSelectedId(null);setPlayAfterSelect(false);mediaRef.current?.pause();}}>{kind==='all'?'All':kind==='audio'?'Voice and audio':kind==='image'?'Photos':kind==='document'?'Files':'Videos'} ({counts[kind]})</button>)}
+      {(['all','audio','video','image','document'] as const).map(kind=><button key={kind} type="button" className={filter===kind?'media-filter selected':'media-filter'} aria-pressed={filter===kind} onClick={()=>{setFilter(kind);setSelectedId(null);mediaRef.current?.pause();}}>{kind==='all'?'All':kind==='audio'?'Voice and audio':kind==='image'?'Photos':kind==='document'?'Files':'Videos'} ({counts[kind]})</button>)}
     </div>
     {loading&&<p role="status">Loading conversation media…</p>}
     {!loading&&!filteredItems.length&&<div className="media-empty"><FileText aria-hidden="true"/><h4>No media in this category</h4><p>Files and media shared in your conversations will appear here.</p></div>}
     <div className="media-library-grid">
       <div className="media-items" role="listbox" aria-label="Shared media items">
-        {filteredItems.map((item,index)=><button ref={element=>{itemRefs.current[item.id]=element;}} id={'media-item-'+index} key={item.id} type="button" role="option" aria-selected={selectedId===item.id} className={selectedId===item.id?'media-item selected':'media-item'} onClick={()=>choose(item,true)} onKeyDown={event=>onItemKeyDown(event,index,item)}>
+        {filteredItems.map((item,index)=><button ref={element=>{itemRefs.current[item.id]=element;}} id={'media-item-'+index} key={item.id} type="button" role="option" aria-selected={selectedId===item.id} className={selectedId===item.id?'media-item selected':'media-item'} onClick={()=>{if(selectedId===item.id&&(item.kind==='audio'||item.kind==='video'))toggleSelectedPlayback(item);else choose(item);}} onKeyDown={event=>onItemKeyDown(event,index,item)}>
           <span className="media-kind-icon" aria-hidden="true">{item.kind==='audio'?'♫':item.kind==='video'?'▣':item.kind==='image'?'▧':'▤'}</span>
           <span className="media-item-copy"><b>{item.file_name}</b><small>{item.conversationTitle} · {new Date(item.created_at).toLocaleString()}</small><small>{item.kind.toUpperCase()} · {readableSize(Number(item.file_size)||0)}</small></span>
           {selectedId===item.id&&(item.kind==='audio'||item.kind==='video')&&<span className="media-playing" aria-label="Selected for playback">Playing</span>}
