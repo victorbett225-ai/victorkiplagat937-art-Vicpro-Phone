@@ -1,9 +1,9 @@
 import {useEffect,useMemo,useRef,useState,type KeyboardEvent} from 'react';
-import {FileText} from 'lucide-react';
+import {FileText,Play,Pause,RefreshCw} from 'lucide-react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 type ChatReference={id:string;title:string};
-type Attachment={id:string;message_id:string;conversation_id:string;uploaded_by:string;bucket_id:string;object_path:string;file_name:string;mime_type:string;file_size:number;created_at:string;view_once:boolean;signedUrl:string|null;messages?:{expires_at:string|null}};
+type Attachment={id:string;message_id:string;conversation_id:string;uploaded_by:string;bucket_id:string;object_path:string;file_name:string;mime_type:string;file_size:number;created_at:string;view_once:boolean;signedUrl:string|null;playbackError?:string|null;messages?:{expires_at:string|null}};
 type MediaKind='audio'|'video'|'image'|'document';
 type MediaItem=Attachment & {kind:MediaKind;conversationTitle:string};
 type Props={client:SupabaseClient;userId:string;chats:ChatReference[];onClose:()=>void};
@@ -17,6 +17,7 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [isPlaying,setIsPlaying]=useState(false);
   const mediaRef=useRef<HTMLMediaElement|null>(null);
   const itemRefs=useRef<Record<string,HTMLButtonElement|null>>({});
 
@@ -38,9 +39,9 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
         const prepared=await Promise.all(rows.map(async row=>{
           const expiresAt=row.messages?.expires_at||null;
           const remaining=expiresAt?Math.floor((new Date(expiresAt).getTime()-Date.now())/1000):3600;
-          if(expiresAt&&remaining<=0)return {...row,signedUrl:null,kind:getKind(row.mime_type),conversationTitle:conversationNames.get(row.conversation_id)||'Conversation'};
+          if(expiresAt&&remaining<=0)return {...row,signedUrl:null,playbackError:'This media has expired.',kind:getKind(row.mime_type),conversationTitle:conversationNames.get(row.conversation_id)||'Conversation'};
           const {data:signed,error:signedError}=await client.storage.from(row.bucket_id).createSignedUrl(row.object_path,Math.max(1,Math.min(3600,remaining)));
-          return {...row,signedUrl:signedError?null:signed?.signedUrl||null,kind:getKind(row.mime_type),conversationTitle:conversationNames.get(row.conversation_id)||'Conversation'};
+          return {...row,signedUrl:signed?.signedUrl||null,playbackError:signedError?.message||(!signed?.signedUrl?'A private playback link could not be created.':null),kind:getKind(row.mime_type),conversationTitle:conversationNames.get(row.conversation_id)||'Conversation'};
         }));
         if(active){
           setItems(prepared);
@@ -56,6 +57,7 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
 
   function choose(item:MediaItem){
     mediaRef.current?.pause();
+    setIsPlaying(false);
     setSelectedId(item.id);
     if(item.kind==='audio'||item.kind==='video')setNotice('Selected '+item.file_name+'. Press Enter again on this item or use the Play control to start playback. Use the Up and Down arrows to move between media items.');
     else setNotice(item.kind==='image'?'Photo selected. The preview is shown alongside the media list.':'File selected. Use Open or Download to view it.');
@@ -63,14 +65,25 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
 
   function toggleSelectedPlayback(item:MediaItem){
     const player=mediaRef.current;
-    if(!player){choose(item);return;}
+    if(!player){setNotice('Choose this audio or video item, then use the Play button.');return;}
     if(player.paused){
-      void player.play().then(()=>setNotice('Playing '+item.file_name+'. Press Enter again to pause.')).catch(()=>setNotice('Playback could not start. Use the Play control on the selected media player, and check that your device allows sound.'));
+      void player.play().then(()=>{setIsPlaying(true);setNotice('Playing '+item.file_name+'. Choose Pause to stop playback.');}).catch(()=>{setIsPlaying(false);setNotice('Playback could not start. Use Retry media link if the file cannot be opened. Check that your device allows sound.');setItems(old=>old.map(value=>value.id===item.id?{...value,playbackError:'The media player could not start. Refresh the playback link and try again.'}:value));});
     }else{
       player.pause();
+      setIsPlaying(false);
       setNotice('Playback paused.');
     }
   }
+  async function retryMediaLink(item:MediaItem){
+    if(item.playbackError==='This media has expired.'){setNotice('This media has expired and cannot be played.');return;}
+    const remaining=item.messages?.expires_at?Math.floor((new Date(item.messages.expires_at).getTime()-Date.now())/1000):3600;
+    if(item.messages?.expires_at&&remaining<=0){setItems(old=>old.map(value=>value.id===item.id?{...value,signedUrl:null,playbackError:'This media has expired.'}:value));setNotice('This media has expired and cannot be played.');return;}
+    const {data,error}=await client.storage.from(item.bucket_id).createSignedUrl(item.object_path,Math.max(1,Math.min(3600,remaining)));
+    if(error||!data?.signedUrl){const reason=error?.message||'Storage did not return a playback link.';setItems(old=>old.map(value=>value.id===item.id?{...value,playbackError:reason}:value));setNotice('VicPro could not reopen this file. '+reason);return;}
+    setItems(old=>old.map(value=>value.id===item.id?{...value,signedUrl:data.signedUrl,playbackError:null}:value));
+    setNotice('Media link refreshed. Choose Play to start playback.');
+  }
+
   function onItemKeyDown(event:KeyboardEvent<HTMLButtonElement>,index:number,item:MediaItem){
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
       event.preventDefault();
@@ -102,11 +115,11 @@ export default function MediaLibrary({client,userId,chats,onClose}:Props){
         {filteredItems.map((item,index)=><button ref={element=>{itemRefs.current[item.id]=element;}} id={'media-item-'+index} key={item.id} type="button" role="option" aria-selected={selectedId===item.id} className={selectedId===item.id?'media-item selected':'media-item'} onClick={()=>{if(selectedId===item.id&&(item.kind==='audio'||item.kind==='video'))toggleSelectedPlayback(item);else choose(item);}} onKeyDown={event=>onItemKeyDown(event,index,item)}>
           <span className="media-kind-icon" aria-hidden="true">{item.kind==='audio'?'♫':item.kind==='video'?'▣':item.kind==='image'?'▧':'▤'}</span>
           <span className="media-item-copy"><b>{item.file_name}</b><small>{item.conversationTitle} · {new Date(item.created_at).toLocaleString()}</small><small>{item.kind.toUpperCase()} · {readableSize(Number(item.file_size)||0)}</small></span>
-          {selectedId===item.id&&(item.kind==='audio'||item.kind==='video')&&<span className="media-playing" aria-label="Selected for playback">Playing</span>}
+          {selectedId===item.id&&(item.kind==='audio'||item.kind==='video')&&<span className="media-playing" aria-label="Selected media item">Selected</span>}
         </button>)}
       </div>
       <section className="media-preview" aria-label="Selected media preview">
-        {!selected?<p className="muted">Choose a media item from the list.</p>:!selected.signedUrl?<p className="muted">A private preview link could not be created for this item. Refresh the media list and try again.</p>:selected.kind==='audio'?<div className="media-player"><h4>{selected.file_name}</h4><p>{selected.conversationTitle}</p><audio ref={element=>{mediaRef.current=element;}} controls preload="none" src={selected.signedUrl} aria-label={'Play '+selected.file_name} onPlay={()=>setNotice('Playing '+selected.file_name+'. Use Enter to pause or resume, or use the media controls.')} onPause={()=>setNotice('Playback paused.')} /></div>:selected.kind==='video'?<div className="media-player"><h4>{selected.file_name}</h4><p>{selected.conversationTitle}</p><video ref={element=>{mediaRef.current=element;}} controls preload="metadata" src={selected.signedUrl} aria-label={'Play '+selected.file_name} /></div>:selected.kind==='image'?<div className="media-player"><h4>{selected.file_name}</h4><img src={selected.signedUrl} alt={'Photo shared in '+selected.conversationTitle}/><a className="secondary-action" href={selected.signedUrl} target="_blank" rel="noreferrer">Open photo</a></div>:<div className="media-player"><h4>{selected.file_name}</h4><p>{selected.conversationTitle} · {readableSize(Number(selected.file_size)||0)}</p><a className="primary" href={selected.signedUrl} target="_blank" rel="noreferrer">Open file</a><a className="secondary-action" href={selected.signedUrl} download={selected.file_name}>Download file</a></div>}
+        {!selected?<p className="muted">Choose a media item from the list.</p>:!selected.signedUrl?<div className="media-player media-retry-panel"><p className="muted">{selected.playbackError==='This media has expired.'?'This media has expired.':selected.playbackError?'The private media link could not be opened. You can try again.':'Preparing the private media link.'}</p>{selected.playbackError!=='This media has expired.'&&<button type="button" className="primary" onClick={()=>void retryMediaLink(selected)}><RefreshCw aria-hidden="true"/> Retry media link</button>}</div>:selected.kind==='audio'?<div className="media-player"><h4>{selected.file_name}</h4><p>{selected.conversationTitle}</p><audio ref={element=>{mediaRef.current=element;}} controls preload="none" src={selected.signedUrl} aria-label={'Play '+selected.file_name} onPlay={()=>{setIsPlaying(true);setNotice('Playing '+selected.file_name+'. Choose Pause to stop playback.');}} onPause={()=>{setIsPlaying(false);setNotice('Playback paused.');}} onError={()=>{setIsPlaying(false);setItems(old=>old.map(value=>value.id===selected.id?{...value,playbackError:'The audio player could not start. Refresh the playback link and try again.'}:value));setNotice('The audio player could not start. Choose Retry media link.');}} /></div>:selected.kind==='video'?<div className="media-player"><h4>{selected.file_name}</h4><p>{selected.conversationTitle}</p><video ref={element=>{mediaRef.current=element;}} controls preload="metadata" src={selected.signedUrl} aria-label={'Play '+selected.file_name} onPlay={()=>setIsPlaying(true)} onPause={()=>setIsPlaying(false)} onError={()=>{setIsPlaying(false);setItems(old=>old.map(value=>value.id===selected.id?{...value,playbackError:'The video player could not start. Refresh the playback link and try again.'}:value));setNotice('The video player could not start. Choose Retry media link.');}} /></div>:selected.kind==='image'?<div className="media-player"><h4>{selected.file_name}</h4><img src={selected.signedUrl} alt={'Photo shared in '+selected.conversationTitle}/><a className="secondary-action" href={selected.signedUrl} target="_blank" rel="noreferrer">Open photo</a></div>:<div className="media-player"><h4>{selected.file_name}</h4><p>{selected.conversationTitle} · {readableSize(Number(selected.file_size)||0)}</p><a className="primary" href={selected.signedUrl} target="_blank" rel="noreferrer">Open file</a><a className="secondary-action" href={selected.signedUrl} download={selected.file_name}>Download file</a></div>}{selected&&(selected.kind==='audio'||selected.kind==='video')&&selected.signedUrl&&<button type="button" className="primary media-play-button" onClick={()=>toggleSelectedPlayback(selected)}>{isPlaying?<Pause aria-hidden="true"/>:<Play aria-hidden="true"/>}{isPlaying?'Pause':'Play'}</button>}{selected?.playbackError&&selected.playbackError!=='This media has expired.'&&<button type="button" className="secondary-action media-retry-button" onClick={()=>void retryMediaLink(selected)}><RefreshCw aria-hidden="true"/> Retry media link</button>}
       </section>
     </div>
     <div className="settings-bottom-actions"><button type="button" className="secondary-action" onClick={()=>{mediaRef.current?.pause();onClose();}}>Close media</button></div>
