@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ShieldCheck, Bot, CreditCard, Users, Settings, Save, X, RefreshCw, Smartphone, AlertCircle, CheckCircle2, Search, UserRound, Home, MessageSquare, Ban } from "lucide-react";
+import { ShieldCheck, Bot, CreditCard, Users, Settings, Save, X, RefreshCw, Smartphone, AlertCircle, CheckCircle2, Search, UserRound, Home, MessageSquare, Ban, Trash2 } from "lucide-react";
 import "./vicpro-admin.css";
 
 type Plan = {
@@ -27,6 +27,7 @@ type PlatformSettings = {
   announcement_enabled: boolean; announcement_message: string;
   feature_flags: Record<string, boolean>;
 };
+type ConversationCounts = { conversations: number; direct_conversations: number; group_conversations: number; messages: number; attachments: number; call_history: number };
 type Props = { client: SupabaseClient; onClose: () => void };
 
 function errorText(error: any, fallback: string) {
@@ -34,7 +35,7 @@ function errorText(error: any, fallback: string) {
 }
 
 export default function VicProAdmin({ client, onClose }: Props) {
-  const [section, setSection] = useState<"home" | "ai" | "platform" | "plans" | "payments" | "users" | "moderation" | "owners">("home");
+  const [section, setSection] = useState<"home" | "ai" | "platform" | "plans" | "payments" | "users" | "moderation" | "owners" | "data">("home");
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [adminRole, setAdminRole] = useState<"primary_owner" | "super_admin" | null>(null);
   const [canManageBilling, setCanManageBilling] = useState(false);
@@ -52,6 +53,10 @@ export default function VicProAdmin({ client, onClose }: Props) {
   const [appealActionId, setAppealActionId] = useState<string | null>(null);
   const [appealReplies, setAppealReplies] = useState<Record<string,string>>({});
   const [integrations, setIntegrations] = useState<Integrations | null>(null);
+  const [conversationCounts, setConversationCounts] = useState<ConversationCounts | null>(null);
+  const [conversationCountsLoading, setConversationCountsLoading] = useState(false);
+  const [globalDeleteConfirmation, setGlobalDeleteConfirmation] = useState("");
+  const [deletingAllConversations, setDeletingAllConversations] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingPlan, setSavingPlan] = useState<string | null>(null);
@@ -60,30 +65,97 @@ export default function VicProAdmin({ client, onClose }: Props) {
 
   async function load() {
     setLoading(true); setError(""); setNotice("");
-    const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", { body: { action: "get-settings" } });
-    if (invokeError || !data) {
-      let detail: any = null;
-      try { detail = await (invokeError as any)?.context?.json?.(); } catch {}
-      setError(errorText(detail, invokeError?.message || "The Super Admin service is not available yet."));
-      setLoading(false); return;
+    try {
+      const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", { body: { action: "get-settings" } });
+      if (invokeError || !data) {
+        let detail: any = null;
+        try { detail = await (invokeError as any)?.context?.json?.(); } catch {}
+        setError(errorText(detail, invokeError?.message || "The Super Admin service is not available yet."));
+        return;
+      }
+      if (data.isSuperAdmin !== true) {
+        setError("This account has not been authorised as a VicPro Super Admin.");
+        return;
+      }
+      setAdminRole(data.adminRole || data.role || null);
+      setCanManageBilling(data.canManageBilling === true);
+      setSettings(data.settings || null);
+      setPlatform(data.platform || null);
+      setPlans(Array.isArray(data.plans) ? data.plans : []);
+      setOwners(Array.isArray(data.owners) ? data.owners : []);
+      setIntegrations(data.integrations || null);
+      const missing: string[] = [];
+      if (!data.settings) missing.push("AI limits");
+      if (!data.platform) missing.push("platform controls");
+      if (!Array.isArray(data.plans) || data.plans.length === 0) missing.push("subscription plans");
+      if (!data.integrations) missing.push("payment and verification status");
+      if (missing.length) setError("Some dashboard data could not be loaded: " + missing.join(", ") + ". Open the affected section for details, or retry loading the dashboard.");
+    } catch (loadError: any) {
+      setError(errorText(loadError, "VicPro could not load the owner dashboard. Check your connection and retry."));
+    } finally {
+      setLoading(false);
     }
-    if (data.isSuperAdmin !== true) {
-      setError("This account has not been authorised as a VicPro Super Admin.");
-      setLoading(false); return;
+  }
+
+  async function loadConversationCounts() {
+    setConversationCountsLoading(true);
+    try {
+      const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", { body: { action: "conversation-delete-preview" } });
+      if (invokeError || !data?.counts) {
+        setConversationCounts(null);
+        setError(errorText(data, invokeError?.message || "VicPro could not count the conversations yet."));
+        return;
+      }
+      setConversationCounts(data.counts);
+    } catch (previewError: any) {
+      setConversationCounts(null);
+      setError(errorText(previewError, "VicPro could not prepare the global deletion preview."));
+    } finally {
+      setConversationCountsLoading(false);
     }
-    setAdminRole(data.adminRole || data.role || null);
-    setCanManageBilling(data.canManageBilling === true);
-    setSettings(data.settings);
-    setPlatform(data.platform || null);
-    setPlans(Array.isArray(data.plans) ? data.plans : []);
-    setOwners(Array.isArray(data.owners) ? data.owners : []);
-    setIntegrations(data.integrations || null);
-    setLoading(false);
+  }
+
+  async function deleteAllConversations() {
+    const phrase = "DELETE ALL VICPRO CHATS";
+    if (globalDeleteConfirmation.trim() !== phrase || deletingAllConversations) return;
+    const confirmed = window.confirm(
+      "PERMANENTLY DELETE EVERY VICPRO CHAT? This removes all users' direct and group conversations, messages, message attachments, related call history and conversation records. User accounts, profiles, VicPro IDs, plans, subscriptions and AI settings remain. This cannot be undone."
+    );
+    if (!confirmed) return;
+    setDeletingAllConversations(true); setError(""); setNotice("");
+    try {
+      const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
+        body: { action: "delete-all-conversations", confirmation_phrase: phrase },
+      });
+      if (invokeError || data?.deleted !== true || data?.verified !== true) {
+        setError(errorText(data, invokeError?.message || "VicPro could not confirm that all conversations were deleted."));
+        if (data?.remaining_counts) setConversationCounts({
+          conversations: data.remaining_counts.conversations || 0,
+          direct_conversations: 0, group_conversations: 0,
+          messages: data.remaining_counts.messages || 0,
+          attachments: data.remaining_counts.attachments || 0, call_history: 0,
+        });
+        return;
+      }
+      setGlobalDeleteConfirmation("");
+      setConversationCounts({
+        conversations: 0, direct_conversations: 0, group_conversations: 0,
+        messages: 0, attachments: 0, call_history: 0,
+      });
+      setNotice(data.message + " " + (data.audit_completed
+        ? "The action was recorded in the administrator audit log."
+        : "Warning: the completion audit entry could not be saved."));
+    } catch (deleteError: any) {
+      setError(errorText(deleteError, "VicPro could not complete the global conversation cleanup."));
+    } finally {
+      setDeletingAllConversations(false);
+    }
   }
 
   useEffect(() => { void load(); }, []);
   useEffect(() => { if (section === "users") void loadUsers(""); }, [section]);
   useEffect(() => { if (section === "moderation") void loadModerationAppeals(); }, [section]);
+  useEffect(() => { if (section === "data") void loadConversationCounts(); }, [section]);
 
   async function saveSettings(): Promise<boolean> {
     if (!settings) return false;
@@ -215,6 +287,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
     { id: "users" as const, label: "User management", icon: UserRound },
     { id: "moderation" as const, label: "Super Admin Messages", icon: MessageSquare },
     { id: "owners" as const, label: "Owner accounts", icon: Users },
+    { id: "data" as const, label: "Global data management", icon: Trash2 },
   ];
 
   return <section className="vicpro-admin-panel" aria-labelledby="vicpro-admin-title">
@@ -239,16 +312,16 @@ export default function VicProAdmin({ client, onClose }: Props) {
       {section === "home" && <div className="vicpro-admin-section vicpro-admin-home">
         <h4>Dashboard overview</h4>
         <p className="muted">Choose a dashboard area below. Closing an individual area returns here. The separate Close dashboard button exits the entire owner dashboard.</p>
-        {!canManageBilling && <div className="vicpro-admin-note"><b>Billing controls are reserved for the Primary Owner</b><span>Sign in using the verified Primary Owner account victorbett225@gmail.com to edit subscription prices and global daily AI limits. This secondary Super Admin account can manage users, suspensions, appeals and platform operations.</span></div>}
+        {!canManageBilling && <div className="vicpro-admin-note"><b>Billing controls are not enabled for this account</b><span>Sign in using one of the verified, approved VicPro owner accounts to edit global AI limits and subscription plans.</span></div>}
         <div className="vicpro-admin-home-grid">
-          {sections.filter(item => item.id !== "home").map(item => { const SectionIcon = item.icon; const description = item.id === "ai" ? "Set free daily AI Assistant and AI Describer request limits." : item.id === "platform" ? "Manage maintenance mode, announcements and feature switches." : item.id === "plans" ? "Set KES prices and subscription AI allowances." : item.id === "payments" ? "Check payment and phone-verification readiness." : item.id === "users" ? "Browse every account and search by name, email, phone or VicPro ID." : item.id === "moderation" ? "Review suspension appeals in a private inbox separate from friends' conversations." : "Check the approved Primary Owner and Super Admin accounts."; return <button key={item.id} type="button" className="vicpro-admin-home-card" onClick={() => { setSection(item.id); setError(""); setNotice(""); }}><SectionIcon aria-hidden="true" /><span><b>{item.label}</b><small>{description}</small></span></button>; })}
+          {sections.filter(item => item.id !== "home").map(item => { const SectionIcon = item.icon; const description = item.id === "ai" ? "Set free daily AI Assistant and AI Describer request limits." : item.id === "platform" ? "Manage maintenance mode, announcements and feature switches." : item.id === "plans" ? "Set KES prices and subscription AI allowances." : item.id === "payments" ? "Check payment and phone-verification readiness." : item.id === "users" ? "Browse every account and search by name, email, phone or VicPro ID." : item.id === "moderation" ? "Review suspension appeals in a private inbox separate from other chats." : item.id === "data" ? "Review totals and permanently delete all users direct and group chat history." : "Check the approved Primary Owner and Super Admin accounts."; return <button key={item.id} type="button" className="vicpro-admin-home-card" onClick={() => { setSection(item.id); setError(""); setNotice(""); }}><SectionIcon aria-hidden="true" /><span><b>{item.label}</b><small>{description}</small></span></button>; })}
         </div>
       </div>}
 
       {section === "ai" && settings && <div className="vicpro-admin-section">
         <h4>Daily AI allowance controls</h4>
-        <p className="muted">These values apply separately to each signed-in account. Limits reset automatically at midnight in Kenya time. Reinstalling or signing in on another device does not reset usage.</p>
-        {!canManageBilling && <div className="vicpro-admin-note"><b>Primary Owner control</b><span>Only victorbett225@gmail.com can change global daily AI allowances. You can view the current limits here.</span></div>}
+        <p className="muted">These values apply separately to each signed-in account. Both approved VicPro owner accounts can manage these global limits. Limits reset automatically at midnight in Kenya time. Reinstalling or signing in on another device does not reset usage.</p>
+        {!canManageBilling && <div className="vicpro-admin-note"><b>Owner permission required</b><span>This account can view the current limits but cannot change them.</span></div>}
         <label className="vicpro-admin-toggle">
           <span><b>Enforce daily AI limits</b><small>Turn this on to apply free and subscription allowances. Turn it off to temporarily allow unrestricted AI requests.</small></span>
           <input type="checkbox" checked={settings.limits_enabled} disabled={!canManageBilling} onChange={event => setSettings({ ...settings, limits_enabled: event.target.checked })} />
@@ -305,8 +378,8 @@ export default function VicProAdmin({ client, onClose }: Props) {
 
       {section === "plans" && <div className="vicpro-admin-section">
         <h4>Optional subscription durations</h4>
-        <p className="muted">Users can remain on the free plan. Paid durations are one day, one week, one month and one year. The Primary Owner sets the KES prices and separate daily AI allowances. Purchases do not renew automatically.</p>
-        {!canManageBilling && <div className="vicpro-admin-note"><b>Primary Owner billing control</b><span>You can view the paid plans, but only victorbett225@gmail.com can change their prices, allowances or availability.</span></div>}
+        <p className="muted">Users can remain on the free plan. Paid durations are one day, one week, one month and one year. Approved VicPro owner accounts can set the KES prices and separate daily AI allowances. Purchases do not renew automatically.</p>
+        {!canManageBilling && <div className="vicpro-admin-note"><b>Primary Owner billing control</b><span>You can view the paid plans, but this account does not have permission to change their prices, allowances or availability.</span></div>}
         <div className="vicpro-plan-grid">
           {plans.map(plan => <article className="vicpro-plan-admin-card" key={plan.code}>
             <div className="vicpro-plan-admin-head"><h5>{plan.display_name}</h5><span>{plan.duration_days} day{plan.duration_days === 1 ? "" : "s"}</span></div>
@@ -367,6 +440,48 @@ export default function VicProAdmin({ client, onClose }: Props) {
         <div className="vicpro-admin-section-actions"><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
 
+      {section === "data" && <div className="vicpro-admin-section vicpro-admin-data-section">
+        <h4>Global conversation and message cleanup</h4>
+        <p className="muted">This control permanently clears ordinary VicPro direct chats and group conversations for every user. It is a platform-wide reset, not a per-user “delete for me” action.</p>
+        <div className="vicpro-admin-note">
+          <b>What will be deleted</b>
+          <span>All direct and group conversations, their messages (including group posts and comments), uploaded message attachments, reactions, delivery/read receipts, conversation membership and notification state, related call history, and reports stored against those conversations.</span>
+        </div>
+        <div className="vicpro-admin-note">
+          <b>What will remain</b>
+          <span>User accounts, profiles, VicPro IDs, contact records, account restrictions, AI daily limits, subscriptions, subscription plans, payment records and administrator audit history will remain. VicPro AI Assistant chat history is stored locally in each user's browser/device, so this server-wide control cannot erase AI history from other people's devices.</span>
+        </div>
+        <div className="vicpro-delete-preview">
+          <div className="vicpro-admin-toolbar">
+            <b>Current deletion preview</b>
+            <button type="button" className="secondary-action" disabled={conversationCountsLoading} onClick={() => void loadConversationCounts()}><RefreshCw aria-hidden="true" /> {conversationCountsLoading ? "Refreshing totals…" : "Refresh totals"}</button>
+          </div>
+          {conversationCountsLoading && <p role="status">Counting conversations and messages…</p>}
+          {conversationCounts && <div className="vicpro-delete-preview-grid" aria-live="polite">
+            <div><b>{conversationCounts.direct_conversations.toLocaleString("en-KE")}</b><span>Direct conversations</span></div>
+            <div><b>{conversationCounts.group_conversations.toLocaleString("en-KE")}</b><span>Group conversations</span></div>
+            <div><b>{conversationCounts.messages.toLocaleString("en-KE")}</b><span>Messages and group posts</span></div>
+            <div><b>{conversationCounts.attachments.toLocaleString("en-KE")}</b><span>Uploaded attachments</span></div>
+            <div><b>{conversationCounts.call_history.toLocaleString("en-KE")}</b><span>Call history entries</span></div>
+            <div><b>{conversationCounts.conversations.toLocaleString("en-KE")}</b><span>Total conversations</span></div>
+          </div>}
+          {!conversationCountsLoading && !conversationCounts && <p className="muted">The preview is not available yet. Use Refresh totals to try again. The delete action will not run without a fresh server-side check.</p>}
+        </div>
+        <div className="vicpro-admin-danger-card">
+          <h5>Permanent action — delete every user's conversations</h5>
+          <p>To unlock the delete button, type the exact phrase below. VicPro will ask for a second confirmation and the server will verify the phrase again before removing anything.</p>
+          <label htmlFor="vicpro-global-delete-confirmation">Type DELETE ALL VICPRO CHATS to confirm</label>
+          <input id="vicpro-global-delete-confirmation" type="text" autoComplete="off" spellCheck={false} maxLength={64} value={globalDeleteConfirmation} onChange={event => setGlobalDeleteConfirmation(event.target.value)} placeholder="DELETE ALL VICPRO CHATS" />
+          <div className="vicpro-admin-section-actions">
+            <button type="button" className="danger-action" disabled={deletingAllConversations || globalDeleteConfirmation.trim() !== "DELETE ALL VICPRO CHATS"} onClick={() => void deleteAllConversations()}>
+              <Trash2 aria-hidden="true" /> {deletingAllConversations ? "Deleting every user's chats…" : "Delete all users' conversations and messages"}
+            </button>
+            <button type="button" className="secondary-action" onClick={() => setGlobalDeleteConfirmation("")}>Clear confirmation text</button>
+          </div>
+        </div>
+        <div className="vicpro-admin-section-actions"><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
+      </div>}
+
       {section === "users" && <div className="vicpro-admin-section">
         <h4>VicPro user accounts</h4>
         <p className="muted">All user accounts are loaded automatically. Search by any part of a name, email address, phone number or VicPro ID. You can apply a timed suspension or permanent ban; the two approved owner accounts are protected.</p>
@@ -408,6 +523,30 @@ export default function VicProAdmin({ client, onClose }: Props) {
         <div className="vicpro-admin-section-actions"><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
 
+      {section === "ai" && !settings && <div className="vicpro-admin-section">
+        <h4>AI limits could not be opened</h4>
+        <p className="muted">The AI settings were not returned by the management service, so VicPro has not displayed empty or fake editing controls.</p>
+        <button type="button" className="secondary-action" disabled={loading} onClick={() => void load()}><RefreshCw aria-hidden="true" /> Retry loading dashboard settings</button>
+        <button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button>
+      </div>}
+      {section === "platform" && !platform && <div className="vicpro-admin-section">
+        <h4>Platform controls could not be opened</h4>
+        <p className="muted">VicPro has not received the platform settings. Retry loading the dashboard instead of showing inactive controls.</p>
+        <button type="button" className="secondary-action" disabled={loading} onClick={() => void load()}><RefreshCw aria-hidden="true" /> Retry loading dashboard settings</button>
+        <button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button>
+      </div>}
+      {section === "plans" && plans.length === 0 && <div className="vicpro-admin-section">
+        <h4>Subscription plans could not be opened</h4>
+        <p className="muted">VicPro has not received any plan rows. Nothing can be edited until the real plan records load successfully.</p>
+        <button type="button" className="secondary-action" disabled={loading} onClick={() => void load()}><RefreshCw aria-hidden="true" /> Retry loading dashboard settings</button>
+        <button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button>
+      </div>}
+      {section === "payments" && !integrations && <div className="vicpro-admin-section">
+        <h4>Payment status could not be opened</h4>
+        <p className="muted">VicPro has not received the integration readiness status. Retry loading the dashboard settings.</p>
+        <button type="button" className="secondary-action" disabled={loading} onClick={() => void load()}><RefreshCw aria-hidden="true" /> Retry loading dashboard settings</button>
+        <button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button>
+      </div>}
       {section === "owners" && <div className="vicpro-admin-section">
         <h4>Approved VicPro owner accounts</h4>
         <p className="muted">Victor Bett’s Gmail account is the Primary Owner. The Outlook account is the secondary Super Admin. Their permissions are stored in server-managed account metadata, not editable profile fields.</p>
