@@ -322,7 +322,7 @@ Deno.serve(async (request: Request) => {
   });
 
   if (action === "bootstrap" || action === "status") {
-    return jsonResponse({ isSuperAdmin: true, role: callerAdminRole, adminRole: callerAdminRole, isPrimaryOwner, canManageBilling: isPrimaryOwner, owners: ownerStatuses });
+    return jsonResponse({ isSuperAdmin: true, role: callerAdminRole, adminRole: callerAdminRole, isPrimaryOwner, canManageBilling: isApprovedOwner, owners: ownerStatuses });
   }
 
   if (action === "list-ai-feedbacks") {
@@ -412,12 +412,184 @@ Deno.serve(async (request: Request) => {
       && Boolean(Deno.env.get("AFRICASTALKING_USERNAME"))
       && (Deno.env.get("VICPRO_OTP_SECRET") || "").length >= 32;
     return jsonResponse({
-      isSuperAdmin: true, role: callerAdminRole, adminRole: callerAdminRole, isPrimaryOwner, canManageBilling: isPrimaryOwner, settings, plans: plans || [], platform, owners: ownerStatuses,
+      isSuperAdmin: true, role: callerAdminRole, adminRole: callerAdminRole, isPrimaryOwner, canManageBilling: isApprovedOwner, settings, plans: plans || [], platform, owners: ownerStatuses,
       integrations: {
         mpesa: { ready: mpesaReady, status: mpesaReady ? "configured" : "not_configured", live_prompts_enabled: mpesaReady },
         phone_verification: { ready: smsReady, status: smsReady ? "configured" : "not_configured" },
         timezone: "Africa/Nairobi",
       },
+    });
+  }
+
+  if (action === "conversation-delete-preview") {
+    const [
+      conversationsResult,
+      directResult,
+      groupResult,
+      messagesResult,
+      attachmentsResult,
+      callHistoryResult,
+    ] = await Promise.all([
+      adminClient.from("conversations").select("id", { count: "exact", head: true }),
+      adminClient.from("conversations").select("id", { count: "exact", head: true }).eq("is_group", false),
+      adminClient.from("conversations").select("id", { count: "exact", head: true }).eq("is_group", true),
+      adminClient.from("messages").select("id", { count: "exact", head: true }),
+      adminClient.from("message_attachments").select("id", { count: "exact", head: true }),
+      adminClient.from("call_history").select("call_id", { count: "exact", head: true }),
+    ]);
+    const countError = conversationsResult.error || directResult.error || groupResult.error
+      || messagesResult.error || attachmentsResult.error || callHistoryResult.error;
+    if (countError) return jsonResponse({ error: "VicPro could not prepare the global conversation deletion preview." }, 503);
+    return jsonResponse({
+      counts: {
+        conversations: conversationsResult.count || 0,
+        direct_conversations: directResult.count || 0,
+        group_conversations: groupResult.count || 0,
+        messages: messagesResult.count || 0,
+        attachments: attachmentsResult.count || 0,
+        call_history: callHistoryResult.count || 0,
+      },
+    });
+  }
+
+  if (action === "delete-all-conversations") {
+    const confirmationPhrase = "DELETE ALL VICPRO CHATS";
+    if (body.confirmation_phrase !== confirmationPhrase) {
+      return jsonResponse({ error: "The confirmation phrase did not match. No conversations were deleted." }, 400);
+    }
+
+    const previewCounts = await Promise.all([
+      adminClient.from("conversations").select("id", { count: "exact", head: true }),
+      adminClient.from("messages").select("id", { count: "exact", head: true }),
+      adminClient.from("message_attachments").select("id", { count: "exact", head: true }),
+    ]);
+    const countError = previewCounts.find((result) => result.error)?.error;
+    if (countError) return jsonResponse({ error: "VicPro could not verify the conversation totals. Nothing was deleted." }, 503);
+    const startingCounts = {
+      conversations: previewCounts[0].count || 0,
+      messages: previewCounts[1].count || 0,
+      attachments: previewCounts[2].count || 0,
+    };
+
+    const auditStart = await adminClient.from("vicpro_admin_audit_log").insert({
+      admin_user_id: user.id,
+      action: "delete_all_conversations_started",
+      details: { counts: startingCounts, requested_by: callerEmail },
+    });
+    if (auditStart.error) return jsonResponse({ error: "VicPro could not record this destructive administrator action. Nothing was deleted." }, 503);
+
+    // Remove every referenced upload through the Storage API, never by deleting storage.objects with SQL.
+    // The messages and conversations are not deleted unless all referenced files were processed successfully.
+    const pageSize = 500;
+    let offset = 0;
+    let storageObjectsRemoved = 0;
+    while (true) {
+      const { data: attachmentRows, error: attachmentError } = await adminClient
+        .from("message_attachments")
+        .select("bucket_id,object_path")
+        .order("created_at", { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (attachmentError) {
+        return jsonResponse({
+          error: "VicPro could not list every message attachment. Conversation records were kept. Some files from earlier batches may already have been removed; safely retry this action.",
+          storage_objects_removed_before_error: storageObjectsRemoved,
+        }, 503);
+      }
+      if (!attachmentRows?.length) break;
+
+      const objectsByBucket = new Map<string, string[]>();
+      for (const row of attachmentRows) {
+        const bucket = String(row.bucket_id || "");
+        const objectPath = String(row.object_path || "");
+        if (bucket !== "message-attachments" || !objectPath) {
+          return jsonResponse({
+            error: "VicPro found an unexpected attachment storage location. No conversation records were deleted; contact the application owner before retrying.",
+            storage_objects_removed_before_error: storageObjectsRemoved,
+          }, 409);
+        }
+        if (!objectsByBucket.has(bucket)) objectsByBucket.set(bucket, []);
+        objectsByBucket.get(bucket)!.push(objectPath);
+      }
+
+      for (const [bucket, paths] of objectsByBucket) {
+        for (let index = 0; index < paths.length; index += 1000) {
+          const batch = paths.slice(index, index + 1000);
+          const { error: storageError } = await adminClient.storage.from(bucket).remove(batch);
+          if (storageError) {
+            return jsonResponse({
+              error: "VicPro could not remove all uploaded message files. Conversation records were kept; some files from earlier batches may already have been removed. Retry after checking Storage.",
+              storage_error: storageError.message,
+              storage_objects_removed_before_error: storageObjectsRemoved,
+            }, 503);
+          }
+          storageObjectsRemoved += batch.length;
+        }
+      }
+
+      offset += attachmentRows.length;
+      if (attachmentRows.length < pageSize) break;
+    }
+
+    const { data: deletedConversationRows, error: deleteError } = await adminClient
+      .from("conversations")
+      .delete()
+      .not("id", "is", null)
+      .select("id");
+    if (deleteError) {
+      return jsonResponse({
+        error: "VicPro removed the referenced upload files but could not delete the conversation records. The database deletion failed; contact the application owner before retrying.",
+        storage_objects_removed: storageObjectsRemoved,
+      }, 503);
+    }
+
+    const [remainingConversations, remainingMessages, remainingAttachments] = await Promise.all([
+      adminClient.from("conversations").select("id", { count: "exact", head: true }),
+      adminClient.from("messages").select("id", { count: "exact", head: true }),
+      adminClient.from("message_attachments").select("id", { count: "exact", head: true }),
+    ]);
+    const remainingError = remainingConversations.error || remainingMessages.error || remainingAttachments.error;
+    const remainingCounts = {
+      conversations: remainingConversations.count || 0,
+      messages: remainingMessages.count || 0,
+      attachments: remainingAttachments.count || 0,
+    };
+    const auditFinish = await adminClient.from("vicpro_admin_audit_log").insert({
+      admin_user_id: user.id,
+      action: "delete_all_conversations_completed",
+      details: {
+        requested_by: callerEmail,
+        conversations_deleted: (deletedConversationRows || []).length,
+        messages_before_deletion: startingCounts.messages,
+        attachments_before_deletion: startingCounts.attachments,
+        storage_objects_removed: storageObjectsRemoved,
+        remaining_counts: remainingCounts,
+      },
+    });
+
+    if (remainingError || remainingCounts.conversations !== 0 || remainingCounts.messages !== 0 || remainingCounts.attachments !== 0) {
+      return jsonResponse({
+        deleted: true,
+        verified: false,
+        error: "The cleanup ran, but VicPro could not verify that every conversation record was removed. Refresh the preview and run the cleanup again if anything remains.",
+        deleted_counts: { ...startingCounts, conversations: (deletedConversationRows || []).length },
+        remaining_counts: remainingCounts,
+        storage_objects_removed: storageObjectsRemoved,
+        audit_completed: !auditFinish.error,
+      }, 503);
+    }
+
+    return jsonResponse({
+      deleted: true,
+      verified: true,
+      message: "All server-stored VicPro direct and group conversations and messages have been deleted for every account.",
+      deleted_counts: {
+        conversations: (deletedConversationRows || []).length,
+        messages: startingCounts.messages,
+        attachments: startingCounts.attachments,
+      },
+      storage_objects_removed: storageObjectsRemoved,
+      remaining_counts: remainingCounts,
+      audit_completed: !auditFinish.error,
     });
   }
 
@@ -620,7 +792,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "save-settings") {
-    if (!isPrimaryOwner) return jsonResponse({ error: "Only the primary VicPro owner can change global AI allowances." }, 403);
+    if (!isApprovedOwner) return jsonResponse({ error: "Only an approved, verified VicPro owner can change global AI allowances." }, 403);
     const limitsEnabled = body.limits_enabled === true;
     const assistantLimit = asInteger(body.free_assistant_daily_limit, 20, 0, 100000);
     const describerLimit = asInteger(body.free_describer_daily_limit, 5, 0, 100000);
@@ -675,7 +847,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "save-plan") {
-    if (!isPrimaryOwner) return jsonResponse({ error: "Only the primary VicPro owner can set subscription prices and paid allowances." }, 403);
+    if (!isApprovedOwner) return jsonResponse({ error: "Only an approved, verified VicPro owner can set subscription prices and paid allowances." }, 403);
     const code = typeof body.code === "string" ? body.code : "";
     if (!Object.prototype.hasOwnProperty.call(PLAN_DURATIONS, code)) return jsonResponse({ error: "Choose a valid subscription duration." }, 400);
     const price = Number(body.price_kes);
