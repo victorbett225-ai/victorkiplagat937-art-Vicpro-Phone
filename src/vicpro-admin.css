@@ -110,3 +110,20 @@
 .vicpro-user-restriction-actions{display:flex;gap:8px;flex-wrap:wrap;max-width:100%}
 .vicpro-user-restriction-actions button{white-space:normal}
 @media(max-width:720px){.vicpro-admin-home-grid,.vicpro-manual-suspension-controls{grid-template-columns:1fr}.vicpro-admin-section-actions{display:grid;grid-template-columns:1fr}.vicpro-admin-section-actions button{width:100%}.vicpro-appeal-heading{align-items:flex-start}.vicpro-appeal-meta{display:grid}.vicpro-user-restriction-actions{display:grid;grid-template-columns:1fr}.vicpro-user-restriction-actions button{width:100%}}
+
+
+/* Global owner data-management controls */
+.vicpro-admin-danger-card{display:grid;gap:12px;padding:16px;border:1px solid #9a525b;border-radius:11px;background:#2b1b24}
+.vicpro-admin-danger-card h5{margin:0;color:#ffe1e5;font-size:15px}
+.vicpro-admin-danger-card p{margin:0;color:#e1c5ca;font-size:13px;line-height:1.6}
+.vicpro-admin-danger-card label{font-size:13px;font-weight:700}
+.vicpro-admin-danger-card input{min-height:44px;width:100%;padding:10px 12px;border:1px solid #9a6870;border-radius:8px;background:#170e12;color:#fff;font:inherit}
+.vicpro-admin-danger-card input:focus-visible{outline:3px solid #ffc1cb;outline-offset:2px}
+.vicpro-admin-danger-card .danger-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:10px 13px;border:1px solid #bb6470;border-radius:8px;background:#642c38;color:#fff;font:inherit;font-weight:700}
+.vicpro-admin-danger-card .danger-action:disabled{opacity:.45;cursor:not-allowed}
+.vicpro-delete-preview{display:grid;gap:12px;padding:14px;border:1px solid #354666;border-radius:10px;background:#121e34}
+.vicpro-delete-preview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.vicpro-delete-preview-grid>div{display:grid;gap:4px;min-width:0;padding:11px;border:1px solid #354666;border-radius:8px;background:#0c1528}
+.vicpro-delete-preview-grid b{font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.vicpro-delete-preview-grid span{font-size:12px;line-height:1.45;color:#aab8d2}
+@media(max-width:720px){.vicpro-delete-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vicpro-admin-danger-card .vicpro-admin-section-actions{display:grid;grid-template-columns:1fr}.vicpro-admin-danger-card .vicpro-admin-section-actions button{width:100%}}
