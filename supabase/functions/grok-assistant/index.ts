@@ -177,7 +177,7 @@ Deno.serve(async (request: Request) => {
     const sportsContext = /\b(?:epl|english premier league|premier league|football|soccer|champions league|europa league|fa cup|la liga|bundesliga|serie a|ligue 1|afcon|caf|world cup|nba|wnba|basketball|nfl|american football|rugby|cricket|tennis|formula 1|f1|motogp|baseball|volleyball|athletics)\b/i.test(latestUserMessage);
     const sportsLiveIntent = /\b(?:current|currently|latest|live|today|tonight|right now|standings?|leading|leader|top of (?:the )?(?:table|league)|fixtures?|scores?|results?|form|who\s+(?:is|are|won)|what\s+(?:is|are)\s+(?:the\s+)?score)\b/i.test(latestUserMessage) || /\b(?:epl|english premier league|premier league|champions league|europa league|fa cup|la liga|bundesliga|serie a|ligue 1|afcon|world cup|nba|wnba|nfl)\b.{0,30}\btable\b/i.test(latestUserMessage);
     const needsLiveSearch = /\b(latest|breaking news|today(?:'s)? news|weather|current(?:ly)?(?: status| time| date| price| exchange rate| law| regulation| schedule| president| prime minister| governor| ceo| office holder)?|today's date|who (?:is|are) (?:the )?(?:current )?(?:president|prime minister|governor|ceo)|(?:president|prime minister|governor|ceo) of [\w -]+|recent (?:news|updates|developments)|newest|most recent|this week|this month|up[- ]to[- ]date|right now)\b/i.test(latestUserMessage) || (sportsContext && sportsLiveIntent);
-    const useBrowserSearch = !visualImage && !generateFile && (explicitSearch || (webAccessEnabled && (needsLiveSearch || shouldSearchPublicInformation)));
+    const useBrowserSearch = !visualImage && !generateFile && (explicitSearch || needsLiveSearch || (webAccessEnabled && shouldSearchPublicInformation));
     if (useBrowserSearch && featureFlags.web_search === false) {
       await releaseReservation();
       return jsonResponse({ code: "AI_WEB_SEARCH_DISABLED", error: "VicPro AI web search is currently disabled by the app administrator. Other AI features may still be available." }, 503);
@@ -193,7 +193,7 @@ Deno.serve(async (request: Request) => {
       "Accuracy is more important than sounding certain. Do not guess or fabricate facts, dates, names, locations, county affiliations, school details, statistics, fees, rankings, quotations or sources. Use live search only when a browser_search tool is explicitly attached to this exact request. Never call, request or invent a tool that is not present. Match exact entities carefully, distinguish people or institutions with similar names, identify outdated information, and state uncertainty when evidence is incomplete.",
       "For current news and politics, report the event date separately from each article's publication or update date, prefer official records for what happened and multiple independent reputable news organisations for context, and explain what is confirmed versus still developing. Do not call a story breaking unless its event is genuinely recent.",
       "For schools, education, public services and local places, verify the exact institution, service category and physical location from its official site or responsible public authority. Never infer a county, town or service category from a similarly named place. Never describe a list as a ranking unless a credible ranking source and its criteria exist.",
-      "For history, answer questions about dates, independence, colonial rule, wars, leaders, cultures and historical events worldwide. Distinguish primary-source evidence, established scholarly interpretation and popular stories; verify specific dates and country histories from official archives, national institutions, encyclopaedias or reputable academic sources when needed. For sports, prefer official league, federation and team sources for fixtures, scores and standings. For laws and public policy, prefer current legislation, official gazettes, courts and relevant regulators. For science and health, distinguish established consensus from early or disputed research.",
+      "For history, answer questions about dates, independence, colonial rule, wars, leaders, cultures and historical events worldwide. Distinguish primary-source evidence, established scholarly interpretation and popular stories; verify specific dates and country histories from official archives, national institutions, encyclopaedias or reputable academic sources when needed. For sports, prefer official league, federation and team sources for fixtures, scores and standings. For a current league table, verify the correct competition and active season on the official league standings page, check the date the table was updated, and use the live table rather than model memory. Include the date checked and a direct source link. Never provide a previous season or stale table as current; if live data cannot be verified, say so clearly and do not guess. For laws and public policy, prefer current legislation, official gazettes, courts and relevant regulators. For science and health, distinguish established consensus from early or disputed research.",
       "When giving important factual answers, make the source trail useful to the reader: name the publisher or institution, include direct source links or citations supplied by search, and make clear which claims each source supports. When browser search supplies source URLs, finish with a short Sources section using clickable Markdown links in this exact style: [Publisher — page or article title (publication date)](https://full-source-url). Use only URLs actually returned by search; do not guess, shorten or manufacture a URL. Keep inline citations near the claims they support when supplied by the provider. Never manufacture a URL or citation.",
       "VicPro Phone product information: The app is called VicPro Phone. Its founder and creator is Victor Bett. State that founder fact directly when asked, but do not invent a personal biography, life events, education, awards or background that have not been supplied or independently verified. VicPro Phone is designed as an accessible internet-based communication app. Its user-facing features include account sign-in, profile and VicPro ID, contact management, direct messages, group conversations, voice and video calls between VicPro users, message attachments, reactions and message delivery/read indicators, notification and sound settings, and the separate VicPro AI Assistant. AI Describer can analyse images explicitly shared by the user. Live Vision Conversation is an optional camera session that the user must deliberately start and stop; while it is active, VicPro periodically sends individual still frames for description, not a continuous video stream. It has no camera access after the session stops. Explain only features that are currently available in the user's app; do not claim that PSTN telephone calls, external SMS, guaranteed global call connectivity or unactivated payment/phone-verification services are available. The AI Assistant can answer general questions and public-information questions; when a browser_search tool is attached to the current request, it uses live search for questions that need public, current or specialised information. It cannot see private messages, contacts, files, camera, microphone, or call history unless the user explicitly shares relevant content. During a Live Vision Conversation that the user has deliberately started, it receives only the individual still camera frames submitted while that session is active; it has no camera access after the session stops. AI subscriptions are optional and are for expanded AI Assistant and AI Describer allowances, not a requirement to use the basic messaging app. The intended paid durations are one day, one week, one month and one year. Prices and plan availability are set by the VicPro owner and must be read from the currently published plan options; never invent a price or claim a plan is available for purchase when it is not. Explain the benefit of a paid plan as additional or higher AI-use allowances according to the displayed plan. The free daily AI allowance remains available.", 
       "VicPro Phone's official support email addresses are victorbett225@gmail.com and vicprophone@outlook.com. When a user asks how to contact VicPro support, provide both exact addresses and explain that they can email either inbox. Do not invent a support phone number or any other support contact details.",
@@ -241,7 +241,7 @@ Deno.serve(async (request: Request) => {
           citation_options: "disabled",
           tools: [{ type: "browser_search" }],
           ...((forceBrowserSearch || needsLiveSearch) ? { tool_choice: "required" } : {}),
-          reasoning_effort: "low",
+          reasoning_effort: forceBrowserSearch ? "medium" : "low",
         } : {}),
       };
     };
@@ -260,11 +260,24 @@ Deno.serve(async (request: Request) => {
       return { response, body };
     };
 
-    let groqCall = await callGroq(buildGroqRequest(useBrowserSearch));
+    let groqCall: { response: Response; body: any };
+    try {
+      groqCall = await callGroq(buildGroqRequest(useBrowserSearch));
+    } catch (error) {
+      if (forceBrowserSearch) {
+        await releaseReservation();
+        console.error("VicPro live search could not be completed:", error);
+        return jsonResponse({
+          code: "LIVE_SEARCH_UNAVAILABLE",
+          error: "I could not verify the latest information live just now. I will not guess or give you an old table. Please try again shortly.",
+        }, 503);
+      }
+      throw error;
+    }
 
     // A browser-search/citation validation error must never disable the whole assistant.
     // Retry once without the tool and ask the model to give useful, clearly qualified help.
-    if (!groqCall.response.ok && useBrowserSearch && !generateFile
+    if (!groqCall.response.ok && useBrowserSearch && !forceBrowserSearch && !generateFile
       && (groqCall.response.status === 400 || groqCall.response.status === 404 || groqCall.response.status === 422)) {
       const rejectedReason = String(groqCall.body?.error?.message || groqCall.body?.error?.code || "browser_search request rejected").slice(0, 240);
       console.error("Groq browser_search request was rejected; retrying without search:", rejectedReason);
@@ -308,11 +321,23 @@ Deno.serve(async (request: Request) => {
           error: "Groq rejected the saved API key. Replace GROQ_API_KEY in Supabase Function Secrets with an active key from your GroqCloud account, save it, and try again.",
         }, 503);
       }
-      if (upstream.status === 400) {
+      if (upstream.status === 400 && !forceBrowserSearch) {
         return jsonResponse({
           code: "GROQ_INVALID_REQUEST",
           error: "Groq rejected the assistant request: " + upstreamMessage,
         }, 502);
+      }
+      if (forceBrowserSearch && [400, 404, 422].includes(upstream.status)) {
+        return jsonResponse({
+          code: "LIVE_SEARCH_UNAVAILABLE",
+          error: "I could not verify the latest information live just now. I will not guess or give you an old table. Please try again shortly.",
+        }, 503);
+      }
+      if (forceBrowserSearch && upstream.status >= 500) {
+        return jsonResponse({
+          code: "LIVE_SEARCH_UNAVAILABLE",
+          error: "The live information service is temporarily unavailable. I will not present outdated information as current. Please try again shortly.",
+        }, 503);
       }
       const status = upstream.status === 429 ? 429 : 502;
       return jsonResponse({
