@@ -294,7 +294,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
     <header className="vicpro-admin-heading">
       <div className="vicpro-admin-title-row">
         <span className="vicpro-admin-icon"><ShieldCheck aria-hidden="true" /></span>
-        <div><h3 id="vicpro-admin-title">{adminRole === "primary_owner" ? "VicPro Primary Owner Dashboard" : "VicPro Super Admin Dashboard"}</h3><p>{adminRole === "primary_owner" ? "Primary Owner account — full control of VicPro settings, AI allowances and subscription prices." : "Super Admin account — service operations and user management. Subscription pricing and global AI allowances remain under the Primary Owner."}</p></div>
+        <div><h3 id="vicpro-admin-title">{adminRole === "primary_owner" ? "VicPro Primary Owner Dashboard" : "VicPro Super Admin Dashboard"}</h3><p>{adminRole === "primary_owner" ? "Primary Owner account — full control of VicPro settings, AI allowances, subscription prices and platform operations." : "Super Admin account — full access to VicPro owner controls, including AI allowances, subscription prices, user management and platform operations."}</p></div>
       </div>
       <button type="button" className="secondary-action" onClick={onClose}><X aria-hidden="true" /> Close dashboard</button>
     </header>
@@ -376,7 +376,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
         <div className="vicpro-admin-section-actions"><button type="button" className="primary" disabled={saving} onClick={() => void savePlatform()}><Save aria-hidden="true" /> {saving ? "Saving…" : "Save platform controls"}</button><button type="button" className="primary" disabled={saving} onClick={() => void savePlatformAndClose()}><Save aria-hidden="true" /> Save and Close</button><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
 
-      {section === "plans" && <div className="vicpro-admin-section">
+      {section === "plans" && plans.length > 0 && <div className="vicpro-admin-section">
         <h4>Optional subscription durations</h4>
         <p className="muted">Users can remain on the free plan. Paid durations are one day, one week, one month and one year. Approved VicPro owner accounts can set the KES prices and separate daily AI allowances. Purchases do not renew automatically.</p>
         {!canManageBilling && <div className="vicpro-admin-note"><b>Primary Owner billing control</b><span>You can view the paid plans, but this account does not have permission to change their prices, allowances or availability.</span></div>}
@@ -401,7 +401,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
         <div className="vicpro-admin-section-actions"><button type="button" className="primary" disabled={!canManageBilling || savingPlan !== null} onClick={() => void saveAllPlansAndClose()}><Save aria-hidden="true" /> Save all plans and Close</button><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
 
-      {section === "payments" && <div className="vicpro-admin-section">
+      {section === "payments" && integrations && <div className="vicpro-admin-section">
         <h4>Payment and phone-verification readiness</h4>
         <article className="vicpro-integration-card">
           <div className="vicpro-integration-title"><CreditCard aria-hidden="true" /><div><b>M-Pesa Express (Daraja STK Push)</b><small>Collect subscription payments through the user's Safaricom payment prompt.</small></div><span className={integrations?.mpesa.ready ? "status-ready" : "status-pending"}>{integrations?.mpesa.ready ? "Configured" : "Not activated"}</span></div>
