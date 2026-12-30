@@ -1453,18 +1453,23 @@ async function playOfflineCallTone(contactName:string){
  }
  try{
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-  const mimeType=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':MediaRecorder.isTypeSupported('audio/webm')?'audio/webm':'';
-  const recorder=mimeType?new MediaRecorder(stream,{mimeType}):new MediaRecorder(stream);
+  const supportedMimeTypes=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm','audio/ogg'];
+  const preferredMimeType=supportedMimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
+  const recorder=preferredMimeType?new MediaRecorder(stream,{mimeType:preferredMimeType}):new MediaRecorder(stream);
   voiceRecorderStreamRef.current=stream;voiceChunksRef.current=[];voiceCancelledRef.current=false;voiceRecorderRef.current=recorder;
   recorder.ondataavailable=event=>{if(event.data?.size)voiceChunksRef.current.push(event.data);};
-  recorder.onerror=()=>setError('The voice recording stopped unexpectedly.');
+  recorder.onerror=()=>setError('The voice recording stopped unexpectedly. Please record the message again.');
   recorder.onstop=()=>{
    stream.getTracks().forEach(track=>track.stop());
    voiceRecorderStreamRef.current=null;voiceRecorderRef.current=null;setIsRecording(false);setIsVoicePaused(false);
    if(voiceCancelledRef.current){voiceChunksRef.current=[];speakStatus('Voice recording cancelled.');return;}
-   const blob=new Blob(voiceChunksRef.current,{type:'audio/webm'});voiceChunksRef.current=[];
+   const chunks=voiceChunksRef.current;voiceChunksRef.current=[];
+   const reportedType=(recorder.mimeType||chunks.find(chunk=>chunk.type)?.type||preferredMimeType||'audio/webm').split(';')[0].trim().toLowerCase();
+   const actualMimeType=reportedType.startsWith('audio/')?reportedType:'audio/webm';
+   const extension=actualMimeType==='audio/ogg'?'ogg':actualMimeType==='audio/mp4'||actualMimeType==='audio/aac'?'m4a':actualMimeType==='audio/mpeg'?'mp3':actualMimeType==='audio/wav'?'wav':'webm';
+   const blob=new Blob(chunks,{type:actualMimeType});
    if(!blob.size){setError('No voice audio was recorded. Check the microphone and try again.');return;}
-   const voiceFile=new File([blob],'VicPro-voice-message-'+Date.now()+'.webm',{type:'audio/webm'});
+   const voiceFile=new File([blob],'VicPro-voice-message-'+Date.now()+'.'+extension,{type:actualMimeType});
    const previewUrl=URL.createObjectURL(voiceFile);
    setVoiceDraft({file:voiceFile,url:previewUrl});setVoiceDraftViewOnce(false);setVoicePlaybackRate(1);
    speakStatus('Voice recording is ready. Play it back here, adjust the speed, choose View once if needed, and send when ready.');
@@ -1568,98 +1573,113 @@ const receiptChannel=supabase.channel('message-receipts:'+active.id)
  }
  function returnToSuspendedSignIn(){localStorage.removeItem('vicpro-suspension-notice');setActiveSuspension(null);setSuspensionAppealDraft('');setError('');setAuthNotice('Enter your VicPro account details. If the suspension is still active, the notice and appeal options will appear again.');}
  async function send(fileOverride?:File,bodyOverride?:string,viewOnce=false){
-  if(sending||!supabase||!active||(!draft.trim()&&!attachmentFile&&!fileOverride&&!bodyOverride))return;
-  const file=fileOverride??attachmentFile;
-  const sendingVoiceDraft=Boolean(fileOverride&&voiceDraft?.file===fileOverride);
-  if(file&&platformConfig?.feature_flags?.attachments===false){const message='File attachments are temporarily disabled by the VicPro administrator.';setError(message);speakStatus(message);return;}
-  if(file&&file.size>MAX_ATTACHMENT_BYTES){
-   const message='This file is '+(file.size/1024/1024).toFixed(1)+' MB. VicPro Phone supports files up to 50 MB on the current Free plan. Please compress the file or choose a smaller one.';
-   setError(message);speakStatus(message);return;
-  }
-  const originalDraft=draft;
-  const body=bodyOverride||originalDraft.trim()||(file?'📎 '+file.name:'');
+ if(sending||!supabase||!active||(!draft.trim()&&!attachmentFile&&!fileOverride&&!bodyOverride))return;
+ const file=fileOverride??attachmentFile;
+ const sendingVoiceDraft=Boolean(fileOverride&&voiceDraft?.file===fileOverride);
+ if(file&&platformConfig?.feature_flags?.attachments===false){const message='File attachments are temporarily disabled by the VicPro administrator.';setError(message);speakStatus(message);return;}
+ if(file&&file.size>MAX_ATTACHMENT_BYTES){
+  const message='This file is '+(file.size/1024/1024).toFixed(1)+' MB. VicPro Phone supports files up to 50 MB on the current Free plan. Please compress the file or choose a smaller one.';
+  setError(message);speakStatus(message);return;
+ }
+ const originalDraft=draft;
+ const body=bodyOverride||originalDraft.trim()||(file?'📎 '+file.name:'');
+ setSending(true);setUploadProgress(0);setError('');
+ let messageId:string|undefined;
+ let objectPath:string|undefined;
+ let messageCommitted=false;
+ let createdMessage:Msg|undefined;
+ let fallbackAttachment:Attachment|undefined;
+ try{
+  // Keep the message draft until the server-side safety check approves it.
+  // Any moderation/network error is now caught and announced to the user.
   if(!(await moderateMessageForSending(body)))return;
-  setSending(true);setUploadProgress(0);setDraft('');setError('');
-  let messageId:string|undefined;
-  let objectPath:string|undefined;
-  try{
-   const messageType=groupPostMode&&active.is_group?'post':replyTo?.message_type==='post'?'comment':'message';
-   const {data:message,error:messageError}=await supabase.from('messages').insert({conversation_id:active.id,sender_id:session.user.id,body,message_type:messageType,...getDisappearingMessagePayload(),...(replyTo?{reply_to_message_id:replyTo.id}:{})}).select().single();
-   if(messageError||!message)throw new Error('The message could not be created: '+(messageError?.message||'No message record was returned.'));
-   messageId=message.id;
-   {
-    const {data:members,error:membersError}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',active.id).neq('user_id',session.user.id);
-    if(!membersError&&members?.length){
-     const receipts=members.map(member=>({message_id:message.id,conversation_id:active.id,recipient_id:member.user_id}));
-     const {error:receiptCreateError}=await supabase.from('message_receipts').insert(receipts);
-     if(receiptCreateError)setAnnouncement('Message sent, but delivery receipts could not be created for every group member.');
-    }
+  setDraft('');
+  const messageType=groupPostMode&&active.is_group?'post':replyTo?.message_type==='post'?'comment':'message';
+  const {data:message,error:messageError}=await supabase.from('messages').insert({conversation_id:active.id,sender_id:session.user.id,body,message_type:messageType,...getDisappearingMessagePayload(),...(replyTo?{reply_to_message_id:replyTo.id}:{})}).select().single();
+  if(messageError||!message)throw new Error('The message could not be created: '+(messageError?.message||'No message record was returned.'));
+  messageId=message.id;
+  createdMessage=message as Msg;
+  if(!file)messageCommitted=true;
+  {
+   const {data:members,error:membersError}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',active.id).neq('user_id',session.user.id);
+   if(!membersError&&members?.length){
+    const receipts=members.map(member=>({message_id:message.id,conversation_id:active.id,recipient_id:member.user_id}));
+    const {error:receiptCreateError}=await supabase.from('message_receipts').insert(receipts);
+    if(receiptCreateError)setAnnouncement('Message sent, but delivery receipts could not be created for every group member.');
    }
-   if(file){
-    const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-100)||'attachment';
-    objectPath=active.id+'/'+message.id+'/'+crypto.randomUUID()+'-'+safeName;
-    const contentType=attachmentMimeType(file);
-    if(file.size>RESUMABLE_UPLOAD_THRESHOLD){
-     const {data:{session:currentSession},error:sessionError}=await supabase.auth.getSession();
-     if(sessionError||!currentSession?.access_token)throw new Error('Your VicPro sign-in session has expired. Sign in again, then retry the attachment.');
-     const projectRef=new URL(url!).hostname.split('.')[0];
-     let lastAnnounced=-10;
-     await new Promise<void>((resolve,reject)=>{
-      const upload=new tus.Upload(file,{
-       endpoint:'https://'+projectRef+'.storage.supabase.co/storage/v1/upload/resumable',
-       retryDelays:[0,3000,5000,10000,20000],
-       headers:{authorization:'Bearer '+currentSession.access_token,apikey:key!},
-       uploadDataDuringCreation:true,
-       removeFingerprintOnSuccess:true,
-       metadata:{bucketName:'message-attachments',objectName:objectPath!,contentType,cacheControl:'3600'},
-       chunkSize:6*1024*1024,
-       onError:error=>reject(error),
-       onProgress:(bytesUploaded,bytesTotal)=>{
-        const percent=Math.min(100,Math.floor(bytesUploaded/bytesTotal*100));
-        setUploadProgress(percent);
-        if(percent===100||percent-lastAnnounced>=10){
-         lastAnnounced=Math.floor(percent/10)*10;
-         setAnnouncement('Uploading '+file.name+': '+percent+' percent.');
-        }
-       },
-       onSuccess:()=>resolve()
-      });
-      void upload.findPreviousUploads().then(previous=>{
-       if(previous.length)upload.resumeFromPreviousUpload(previous[0]);
-       upload.start();
-      }).catch(reject);
+  }
+  if(file){
+   const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(-100)||'attachment';
+   objectPath=active.id+'/'+message.id+'/'+crypto.randomUUID()+'-'+safeName;
+   const contentType=attachmentMimeType(file);
+   if(file.size>RESUMABLE_UPLOAD_THRESHOLD){
+    const {data:{session:currentSession},error:sessionError}=await supabase.auth.getSession();
+    if(sessionError||!currentSession?.access_token)throw new Error('Your VicPro sign-in session has expired. Sign in again, then retry the attachment.');
+    const projectRef=new URL(url!).hostname.split('.')[0];
+    let lastAnnounced=-10;
+    await new Promise<void>((resolve,reject)=>{
+     const upload=new tus.Upload(file,{
+      endpoint:'https://'+projectRef+'.storage.supabase.co/storage/v1/upload/resumable',
+      retryDelays:[0,3000,5000,10000,20000],
+      headers:{authorization:'Bearer '+currentSession.access_token,apikey:key!},
+      uploadDataDuringCreation:true,
+      removeFingerprintOnSuccess:true,
+      metadata:{bucketName:'message-attachments',objectName:objectPath!,contentType,cacheControl:'3600'},
+      chunkSize:6*1024*1024,
+      onError:error=>reject(error),
+      onProgress:(bytesUploaded,bytesTotal)=>{
+       const percent=Math.min(100,Math.floor(bytesUploaded/bytesTotal*100));
+       setUploadProgress(percent);
+       if(percent===100||percent-lastAnnounced>=10){
+        lastAnnounced=Math.floor(percent/10)*10;
+        setAnnouncement('Uploading '+file.name+': '+percent+' percent.');
+       }
+      },
+      onSuccess:()=>resolve()
      });
-    }else{
-     setUploadProgress(10);
-     const {error:uploadError}=await supabase.storage.from('message-attachments').upload(objectPath,file,{contentType,upsert:false});
-     if(uploadError)throw new Error(uploadError.message);
-     setUploadProgress(100);
-    }
-    const {error:metadataError}=await supabase.from('message_attachments').insert({message_id:message.id,conversation_id:active.id,uploaded_by:session.user.id,bucket_id:'message-attachments',object_path:objectPath,file_name:file.name,mime_type:contentType,file_size:file.size,view_once:viewOnce});
-    if(metadataError)throw new Error('The file uploaded, but its attachment details could not be saved: '+metadataError.message);
-    setAttachmentFile(null);
+     void upload.findPreviousUploads().then(previous=>{
+      if(previous.length)upload.resumeFromPreviousUpload(previous[0]);
+      upload.start();
+     }).catch(reject);
+    });
+   }else{
+    setUploadProgress(10);
+    const {error:uploadError}=await supabase.storage.from('message-attachments').upload(objectPath,file,{contentType,upsert:false});
+    if(uploadError)throw new Error('The file could not be uploaded: '+uploadError.message);
+    setUploadProgress(100);
    }
-   if(fileOverride&&voiceDraft?.file===fileOverride)clearVoiceDraft();
-   setReplyTo(null);setGroupPostMode(false);
-   await loadMessages(active);
-   await loadChats();
-   setAnnouncement(file?(bodyOverride==='Voice message'?'Voice message sent.':'Attachment sent: '+file.name):'Message sent.');
-   void playMessageSound('sent');
-   if(sendingVoiceDraft)window.setTimeout(()=>messageInputRef.current?.focus(),0);
-  }catch(error:any){
+   const attachmentDetails={message_id:message.id,conversation_id:active.id,uploaded_by:session.user.id,bucket_id:'message-attachments',object_path:objectPath,file_name:file.name,mime_type:contentType,file_size:file.size,view_once:viewOnce};
+   const {error:metadataError}=await supabase.from('message_attachments').insert(attachmentDetails);
+   if(metadataError)throw new Error('The file uploaded, but its attachment details could not be saved: '+metadataError.message);
+   fallbackAttachment={id:'pending-'+message.id,...attachmentDetails,playbackError:'The message was saved. Refresh the playback link if the media does not load.'};
+   messageCommitted=true;
+   setAttachmentFile(null);
+  }
+  if(fileOverride&&voiceDraft?.file===fileOverride)clearVoiceDraft();
+  setReplyTo(null);setGroupPostMode(false);
+  await loadMessages(active);
+  await loadChats();
+  setAnnouncement(file?(bodyOverride==='Voice message'?'Voice message sent.':'Attachment sent: '+file.name):'Message sent.');
+  void playMessageSound('sent');
+  if(sendingVoiceDraft)window.setTimeout(()=>messageInputRef.current?.focus(),0);
+ }catch(error:any){
+  const detail=error?.message||'Please check your connection and try again.';
+  if(!messageCommitted){
    if(objectPath)await supabase.storage.from('message-attachments').remove([objectPath]).catch(()=>{});
    if(messageId)await supabase.from('messages').delete().eq('id',messageId);
-   const message=error?.message||'The message could not be sent. Please try again.';
-   setError(message);
    setDraft(originalDraft);
-   setAnnouncement('Message was not sent. '+message);
-   speakStatus(message);
-  }finally{
-   setSending(false);setUploadProgress(0);
+  }else if(createdMessage){
+   // The server already accepted the message. Never delete it merely because
+   // a later inbox refresh failed; keep it visible until the next reload.
+   setMessages(old=>old.some(item=>item.id===createdMessage!.id)?old:[...old,{...createdMessage!,...(fallbackAttachment?{attachment:fallbackAttachment}:{}),receipts:[]}]);
   }
+  const status=messageCommitted?'Your message was saved, but the chat could not fully refresh. '+detail:'Your message was not sent. '+detail;
+  setError(status);setAnnouncement(status);speakStatus(status);
+ }finally{
+  setSending(false);setUploadProgress(0);
  }
- async function findContacts(){if(!supabase||!query.trim())return;const q=query.trim();if(q.includes('@')&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q)){speakStatus('That email address looks incomplete. Please check the address and try again.');setContacts([]);return;}if(/^[0-9+\s().-]+$/.test(q)){const normalized=q.replace(/[\s().-]/g,'');if(!/^\+[1-9]\d{7,14}$/.test(normalized)){speakStatus('That phone number looks incomplete. Enter the full international number, including the plus sign and country code.');setContacts([]);return;}}const {data,error}=await supabase.rpc('find_vicpro_contact',{contact_value:q});if(error){setError(error.message);speakStatus('I could not search for that contact right now. Please try again.');setContacts([]);}else{setContacts(data||[]);if(!(data||[]).length)speakStatus('No VicPro Phone account was found for those details. Check the email address, phone number or VicPro ID, or ask the person to register.');else speakStatus('Contact found: '+data[0].display_name+'. Select Message to open the conversation, then press V once for voice or V twice quickly for video.');}}
- async function sendCallSignal(to:string,type:'offer'|'answer'|'ice'|'reject'|'hangup',payload:any){if(!supabase||!session||!callPeer.current)return;const {error}=await supabase.from('call_signals').insert({call_id:callPeer.current.callId,conversation_id:callPeer.current.conversationId,caller_id:session.user.id,callee_id:to,signal_type:type,payload});if(error)throw error;}
+}
+async function sendCallSignal(to:string,type:'offer'|'answer'|'ice'|'reject'|'hangup',payload:any){if(!supabase||!session||!callPeer.current)return;const {error}=await supabase.from('call_signals').insert({call_id:callPeer.current.callId,conversation_id:callPeer.current.conversationId,caller_id:session.user.id,callee_id:to,signal_type:type,payload});if(error)throw error;}
  function configurePeerConnection(peer:RTCPeerConnection,remoteUserId:string){
  peer.ontrack=(event)=>{
   const stream=event.streams?.[0]||new MediaStream([event.track]);
