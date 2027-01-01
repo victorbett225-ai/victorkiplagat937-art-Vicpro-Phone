@@ -9,6 +9,7 @@ on:
     paths:
       - '.env.production'
       - 'electron/**'
+      - 'src/**'
       - 'package.json'
       - 'package-lock.json'
       - 'vite.config.ts'
@@ -19,6 +20,7 @@ on:
     paths:
       - '.env.production'
       - 'electron/**'
+      - 'src/**'
       - 'package.json'
       - 'package-lock.json'
       - 'vite.config.ts'
