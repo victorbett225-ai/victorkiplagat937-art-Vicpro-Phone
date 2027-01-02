@@ -186,10 +186,13 @@ Deno.serve(async (request: Request) => {
 
   if (action === "payment-status") {
     const paymentId = typeof body.payment_id === "string" ? body.payment_id : "";
-    if (!paymentId) return jsonResponse({ error: "A payment reference is required." }, 400);
-    const { data: payment, error } = await service.from("vicpro_payment_attempts")
+    const txRef = typeof body.tx_ref === "string" ? body.tx_ref.trim() : "";
+    if (!paymentId && !txRef) return jsonResponse({ error: "A payment reference is required." }, 400);
+    let paymentQuery = service.from("vicpro_payment_attempts")
       .select("id,status,currency_code,amount,result_description,paid_at,created_at")
-      .eq("id", paymentId).eq("user_id", userData.user.id).eq("provider", "flutterwave").maybeSingle();
+      .eq("user_id", userData.user.id).eq("provider", "flutterwave");
+    paymentQuery = paymentId ? paymentQuery.eq("id", paymentId) : paymentQuery.eq("provider_reference", txRef);
+    const { data: payment, error } = await paymentQuery.maybeSingle();
     if (error) return jsonResponse({ error: "VicPro could not check this payment yet." }, 503);
     if (!payment) return jsonResponse({ error: "This payment reference does not belong to your account." }, 404);
     return jsonResponse({ payment });
