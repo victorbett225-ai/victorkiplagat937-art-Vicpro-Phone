@@ -12,8 +12,6 @@ type Subscription = { id: string; starts_at: string; expires_at: string; plan?: 
 type Props = { client: SupabaseClient; onClose: () => void };
 type CheckoutStatus = { configured?: boolean; message?: string; live_payments_enabled?: boolean };
 
-const APP_RETURN_PATH = "/victorkiplagat937-art-Vicpro-Phone/";
-
 export default function VicProUpgrade({ client, onClose }: Props) {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [selectedId, setSelectedId] = useState("");
