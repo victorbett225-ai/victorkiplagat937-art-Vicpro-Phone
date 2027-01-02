@@ -186,7 +186,9 @@ Deno.serve(async (request: Request) => {
 
   const { data: payment, error: insertError } = await service.from("vicpro_payment_attempts").insert({
     user_id: userData.user.id, plan_id: plan.id, provider: "mpesa",
-    phone_number: phone, amount_kes: plan.price_kes, status: "created",
+    phone_number: phone, amount_kes: plan.price_kes, amount: plan.price_kes,
+    currency_code: "KES", country_code: "KE", payment_method: "mpesa_stk",
+    status: "created",
   }).select("id").single();
   if (insertError || !payment) return jsonResponse({ error: "VicPro could not prepare the payment. Please try again." }, 503);
 
