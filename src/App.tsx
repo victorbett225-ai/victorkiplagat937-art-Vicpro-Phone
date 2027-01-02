@@ -2421,8 +2421,8 @@ async function clearAllMyChats(){
   const message=(data.message||'Your chats were removed from your VicPro account.')+detail;
   setAnnouncement(message);
   speakStatus(message);
- }catch(clearError){
-  const message=clearError?.message||'Your chats could not be cleared. Please try again.';
+ }catch(clearError:unknown){
+  const message=clearError instanceof Error?clearError.message:'Your chats could not be cleared. Please try again.';
   setError(message);setAnnouncement(message);speakStatus(message);
  }finally{
   setClearingMyChats(false);
