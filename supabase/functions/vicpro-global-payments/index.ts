@@ -284,7 +284,6 @@ Deno.serve(async (request: Request) => {
           name: String(userData.user.user_metadata?.display_name || email.split("@")[0]).slice(0, 100),
           phonenumber: userData.user.phone || undefined,
         },
-        payment_options: "card, mpesa",
         session_duration: 30,
         max_retry_attempt: 2,
         customizations: {
