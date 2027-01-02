@@ -55,8 +55,6 @@ export default function VicProAdmin({ client, onClose }: Props) {
   const [integrations, setIntegrations] = useState<Integrations | null>(null);
   const [conversationCounts, setConversationCounts] = useState<ConversationCounts | null>(null);
   const [conversationCountsLoading, setConversationCountsLoading] = useState(false);
-  const [globalDeleteConfirmation, setGlobalDeleteConfirmation] = useState("");
-  const [deletingAllConversations, setDeletingAllConversations] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingPlan, setSavingPlan] = useState<string | null>(null);
@@ -109,46 +107,9 @@ export default function VicProAdmin({ client, onClose }: Props) {
       setConversationCounts(data.counts);
     } catch (previewError: any) {
       setConversationCounts(null);
-      setError(errorText(previewError, "VicPro could not prepare the global deletion preview."));
+      setError(errorText(previewError, "VicPro could not load the platform totals."));
     } finally {
       setConversationCountsLoading(false);
-    }
-  }
-
-  async function deleteAllConversations() {
-    const phrase = "DELETE ALL VICPRO CHATS";
-    if (globalDeleteConfirmation.trim() !== phrase || deletingAllConversations) return;
-    const confirmed = window.confirm(
-      "PERMANENTLY DELETE EVERY VICPRO CHAT? This removes all users' direct and group conversations, messages, message attachments, related call history and conversation records. User accounts, profiles, VicPro IDs, plans, subscriptions and AI settings remain. This cannot be undone."
-    );
-    if (!confirmed) return;
-    setDeletingAllConversations(true); setError(""); setNotice("");
-    try {
-      const { data, error: invokeError } = await client.functions.invoke("vicpro-admin", {
-        body: { action: "delete-all-conversations", confirmation_phrase: phrase },
-      });
-      if (invokeError || data?.deleted !== true || data?.verified !== true) {
-        setError(errorText(data, invokeError?.message || "VicPro could not confirm that all conversations were deleted."));
-        if (data?.remaining_counts) setConversationCounts({
-          conversations: data.remaining_counts.conversations || 0,
-          direct_conversations: 0, group_conversations: 0,
-          messages: data.remaining_counts.messages || 0,
-          attachments: data.remaining_counts.attachments || 0, call_history: 0,
-        });
-        return;
-      }
-      setGlobalDeleteConfirmation("");
-      setConversationCounts({
-        conversations: 0, direct_conversations: 0, group_conversations: 0,
-        messages: 0, attachments: 0, call_history: 0,
-      });
-      setNotice(data.message + " " + (data.audit_completed
-        ? "The action was recorded in the administrator audit log."
-        : "Warning: the completion audit entry could not be saved."));
-    } catch (deleteError: any) {
-      setError(errorText(deleteError, "VicPro could not complete the global conversation cleanup."));
-    } finally {
-      setDeletingAllConversations(false);
     }
   }
 
@@ -441,19 +402,12 @@ export default function VicProAdmin({ client, onClose }: Props) {
       </div>}
 
       {section === "data" && <div className="vicpro-admin-section vicpro-admin-data-section">
-        <h4>Global conversation and message cleanup</h4>
-        <p className="muted">This control permanently clears ordinary VicPro direct chats and group conversations for every user. It is a platform-wide reset, not a per-user “delete for me” action.</p>
-        <div className="vicpro-admin-note">
-          <b>What will be deleted</b>
-          <span>All direct and group conversations, their messages (including group posts and comments), uploaded message attachments, reactions, delivery/read receipts, conversation membership and notification state, related call history, and reports stored against those conversations.</span>
-        </div>
-        <div className="vicpro-admin-note">
-          <b>What will remain</b>
-          <span>User accounts, profiles, VicPro IDs, contact records, account restrictions, AI daily limits, subscriptions, subscription plans, payment records and administrator audit history will remain. VicPro AI Assistant chat history is stored locally in each user's browser/device, so this server-wide control cannot erase AI history from other people's devices.</span>
-        </div>
+        <h4>Conversation totals (read-only)</h4>
+        <p className="muted">These totals are for information only. Super Admin cannot delete every user’s messages or chats. Each customer manages their own chat list under Settings → Chat Settings → Delete all my chats.</p>
+        <div className="vicpro-admin-note"><b>Customer-owned cleanup</b><span>When a customer clears their chats, VicPro removes that customer’s memberships and personal chat settings. Shared messages, group posts and uploaded files remain available to every other participant. Group ownership is transferred when a group creator leaves.</span></div>
         <div className="vicpro-delete-preview">
           <div className="vicpro-admin-toolbar">
-            <b>Current deletion preview</b>
+            <b>Current platform totals</b>
             <button type="button" className="secondary-action" disabled={conversationCountsLoading} onClick={() => void loadConversationCounts()}><RefreshCw aria-hidden="true" /> {conversationCountsLoading ? "Refreshing totals…" : "Refresh totals"}</button>
           </div>
           {conversationCountsLoading && <p role="status">Counting conversations and messages…</p>}
@@ -465,19 +419,7 @@ export default function VicProAdmin({ client, onClose }: Props) {
             <div><b>{conversationCounts.call_history.toLocaleString("en-KE")}</b><span>Call history entries</span></div>
             <div><b>{conversationCounts.conversations.toLocaleString("en-KE")}</b><span>Total conversations</span></div>
           </div>}
-          {!conversationCountsLoading && !conversationCounts && <p className="muted">The preview is not available yet. Use Refresh totals to try again. The delete action will not run without a fresh server-side check.</p>}
-        </div>
-        <div className="vicpro-admin-danger-card">
-          <h5>Permanent action — delete every user's conversations</h5>
-          <p>To unlock the delete button, type the exact phrase below. VicPro will ask for a second confirmation and the server will verify the phrase again before removing anything.</p>
-          <label htmlFor="vicpro-global-delete-confirmation">Type DELETE ALL VICPRO CHATS to confirm</label>
-          <input id="vicpro-global-delete-confirmation" type="text" autoComplete="off" spellCheck={false} maxLength={64} value={globalDeleteConfirmation} onChange={event => setGlobalDeleteConfirmation(event.target.value)} placeholder="DELETE ALL VICPRO CHATS" />
-          <div className="vicpro-admin-section-actions">
-            <button type="button" className="danger-action" disabled={deletingAllConversations || globalDeleteConfirmation.trim() !== "DELETE ALL VICPRO CHATS"} onClick={() => void deleteAllConversations()}>
-              <Trash2 aria-hidden="true" /> {deletingAllConversations ? "Deleting every user's chats…" : "Delete all users' conversations and messages"}
-            </button>
-            <button type="button" className="secondary-action" onClick={() => setGlobalDeleteConfirmation("")}>Clear confirmation text</button>
-          </div>
+          {!conversationCountsLoading && !conversationCounts && <p className="muted">Totals are not available yet. Use Refresh totals to try again.</p>}
         </div>
         <div className="vicpro-admin-section-actions"><button type="button" className="secondary-action" onClick={closeSection}><X aria-hidden="true" /> Close section</button></div>
       </div>}
